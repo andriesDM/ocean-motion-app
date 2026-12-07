@@ -1,0 +1,65 @@
+# Bouwt de Android-app (debug-APK) van Ocean Motion. Je hebt hiervoor geen Android Studio nodig.
+# Loopt vanzelf bij elke wijziging, of met de knop "Run workflow" onder het tabblad Actions.
+name: APK bouwen
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Bestanden ophalen
+        uses: actions/checkout@v6
+
+      - name: Node 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      # De Bluetooth-plugin 8.x en Capacitor 8 vragen Java 21 (niet 17).
+      - name: Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Pakketten installeren
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+      - name: Bluetooth-module bundelen
+        run: npm run build:ble
+
+      - name: Android-project maken
+        run: |
+          rm -rf android
+          npx cap add android
+
+      - name: Bluetooth-toestemmingen in het manifest zetten
+        run: |
+          node tools/patch-manifest.js
+          grep -n "uses-permission" android/app/src/main/AndroidManifest.xml
+
+      - name: Webapp naar het Android-project kopiëren
+        run: npx cap sync android
+
+      - name: APK bouwen
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: APK bewaren
+        uses: actions/upload-artifact@v6
+        with:
+          name: ocean-motion-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 90

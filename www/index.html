@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e4a57">
+<title>Ocean Motion</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Nunito:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="css/proto.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="wrap">
+  <header class="top">
+    <div class="hello"><small>Ocean Motion</small><span id="hello">Dag Andries</span></div>
+    <button class="conn" id="connBtn" type="button" aria-haspopup="dialog"><span class="dot" id="connDot"></span><span id="connTxt">Demo-kist</span></button>
+  </header>
+  <div class="strip" id="modeStrip" role="status"></div>
+
+  <!-- BEDIENEN: het scherm en de knop van de kist, op afstand (protocol v1) -->
+  <section id="v-bedien" hidden>
+    <h2>Bedienen</h2>
+    
+    <div class="card rc">
+      <div class="rdisp" id="rdisp" aria-live="polite"></div>
+      <div class="rcNl"><b id="rcNlTitle">–</b><div id="rcNlText" class="sub"></div></div>
+      <div id="rcExtra"></div>
+      <div class="knobpad" role="group" aria-label="De knop van de kist">
+        <button class="kbtn" type="button" data-k="L" aria-label="Eén klik naar links draaien"><span class="kico">◀</span><small id="kL">links</small></button>
+        <button class="kbtn" type="button" data-k="R" aria-label="Eén klik naar rechts draaien"><span class="kico">▶</span><small id="kR">rechts</small></button>
+        <button class="kbtn press" type="button" data-k="P" aria-label="Kort drukken"><span class="kico">Druk</span><small id="kP">kort drukken</small></button>
+        <button class="kbtn" type="button" data-k="H" aria-label="Lang drukken, één seconde"><span class="kico">Lang</span><small id="kH">1 s drukken</small></button>
+      </div>
+      <div class="note" id="rcBusy" hidden></div>
+    </div>
+    <div class="card" id="rcMenuCard" hidden style="margin-top:14px">
+      <div class="row"><b class="grow" id="rcMenuTitle">Menu</b><span class="tag" id="rcMenuPos"></span></div>
+      <div class="sub" style="margin:2px 0 8px">Tik op een regel: de app draait er zelf naartoe. Tik nog eens om ze te kiezen.</div>
+      <div class="mlist" id="rcMenuList"></div>
+    </div>
+    <h3>Wat de kist letterlijk stuurt</h3>
+    <div class="card stack">
+      <pre class="log" id="rcRaw" tabindex="0" aria-label="De tekst van het scherm zoals de kist ze stuurt">–</pre>
+      <div class="row"><span class="sub grow" id="rcAge">Nog niets ontvangen.</span><button class="btn small" id="rcAsk" type="button">Vraag opnieuw</button></div>
+    </div>
+    <p class="note" style="margin-top:12px">De kist stuurt haar scherm als Engelse tekst. De app vertaalt wat ze kent. Draaien in een menu: rechts is omlaag, links is omhoog. Bij een ja/nee-vraag: links is ja, rechts is nee.</p>
+  </section>
+
+  <!-- AFSTELLEN: begeleid, bovenop dezelfde knop -->
+  <section id="v-afstel" hidden>
+    <h2>Afstellen</h2>
+    
+    <div class="seg seg4" id="afSeg">
+      <button type="button" data-a="stap" aria-pressed="true">Stap voor stap</button>
+      <button type="button" data-a="lier" aria-pressed="false">Lieren</button>
+      <button type="button" data-a="test" aria-pressed="false">Tests</button>
+      <button type="button" data-a="log" aria-pressed="false">Logboek</button>
+    </div>
+
+    <div id="a-stap">
+      <ol class="steps" id="wizSteps" aria-label="De stappen">
+        <li data-s="1"><b>1</b><span>Richtingen</span></li><li data-s="2"><b>2</b><span>Spannen</span></li><li data-s="3"><b>3</b><span>Blokje weg</span></li><li data-s="4"><b>4</b><span>Klaar</span></li>
+      </ol>
+      <div class="card wizdiag" id="wizDiagram" hidden>
+        <div class="boxsvg" id="wizSvg"></div>
+        <div class="sub" id="wizWhere"></div>
+      </div>
+      <div class="card stack" id="wizCard"></div>
+      <h3>Snel naar</h3>
+      <div class="card stack">
+        <div class="sub">De app draait zelf door het menu van de kist en leest mee op het scherm. Klopt het scherm niet, dan stopt ze en zegt ze waarom.</div>
+        <div class="btns" id="wizShort">
+          <button class="btn" type="button" data-go="Motor directions">Richtingen leren</button>
+          <button class="btn" type="button" data-go="Tighten lines">Lijnen spannen</button>
+          <button class="btn" type="button" data-go="Rest height">Rusthoogte</button>
+          <button class="btn" type="button" data-go="Slack lines">Lijnen wat vieren</button>
+          <button class="btn" type="button" data-go="Park & switch off">Parkeren en uitzetten</button>
+          <button class="btn" type="button" data-go="@close">Menu sluiten, weer spelen</button>
+        </div>
+        <div class="warnbox" id="wizErr" hidden role="alert"></div>
+      </div>
+    </div>
+
+    <div id="a-lier" hidden>
+      <h3>Lieren testen</h3>
+      <div class="card stack">
+        <div class="sub">Tik op een lijn. Laat die ene lier een stukje in of uit draaien en meet met een lat hoeveel de lijn echt bewoog.</div>
+        <div class="boxsvg" id="ltSvg"></div>
+        <div class="chips" id="ltChips" role="group" aria-label="Kies een lier"></div>
+        <div><b id="ltName">–</b><div class="sub" id="ltWhere"></div></div>
+        <div id="ltJog" data-need="jog" class="stack">
+          <div><div class="sub" style="margin-bottom:6px">Stap</div>
+            <div class="seg" id="ltStep"><button type="button" data-mm="1" aria-pressed="false">1 mm</button><button type="button" data-mm="5" aria-pressed="false">5 mm</button><button type="button" data-mm="15" aria-pressed="true">15 mm</button></div></div>
+          <div class="btns"><button class="btn primary" id="ltIn" type="button">Lijn IN (korter)</button><button class="btn" id="ltOut" type="button">Lijn UIT (langer)</button></div>
+          <div class="row" id="ltPauseRow" hidden><span class="sub grow">Eén lier bewegen kan alleen als de boei gepauzeerd is.</span><button class="btn small warm" id="ltPause" type="button">Pauzeer</button></div>
+        </div>
+        <div class="sub" id="ltMoved">Nog niet bewogen.</div>
+        <div class="note" id="ltRealNote" hidden>Met firmware 6.4.0 kan één lier alleen bewegen binnen <b>Richtingen leren</b> (Stap voor stap): daar draait elke lier 15 mm in. Meet het daar en noteer het hier. Los in- en uitdraaien vraagt protocol v2 (opdracht <code>jog</code>).</div>
+      </div>
+      <h3>Wat je mat</h3>
+      <div class="card stack">
+        <div class="grid2">
+          <label class="f">Gevraagd (mm)<input type="number" id="ltExp" value="15" min="1" max="20" step="1"></label>
+          <label class="f">Gemeten met de lat (mm)<input type="text" id="ltMeas" maxlength="6" placeholder="bv. 14,5" inputmode="decimal" autocomplete="off"></label>
+        </div>
+        <div><div class="sub" style="margin-bottom:6px">Bij “Lijn IN” werd de lijn</div>
+          <div class="seg" id="ltSeen"><button type="button" data-v="in" aria-pressed="false">korter</button><button type="button" data-v="out" aria-pressed="false">langer</button><button type="button" data-v="" aria-pressed="true">niet gekeken</button></div></div>
+        <label class="f">Opmerking<input type="text" id="ltNote" maxlength="80" placeholder="bv. schokt, slipt, traag"></label>
+        <div class="row"><span class="grow" id="ltFactor">Factor: –</span><button class="btn small primary" id="ltSave" type="button">Noteer voor deze lier</button></div>
+        <div class="row" data-need="dir_set"><div class="grow"><b>Richting omdraaien</b><div class="sub" id="ltDirSub">De kist draait deze lier voortaan andersom.</div></div><label class="switch"><input type="checkbox" id="ltFlip"><i></i></label></div>
+      </div>
+      <h3>Resultaten</h3>
+      <div class="card stack">
+        <div class="tblwrap"><table class="tbl" id="ltTable"></table></div>
+        <div class="note">Factor = gemeten ÷ gevraagd. 1,00 is goed. Een lier met bv. 0,50 legt maar de helft af (mogelijk een andere microstap-instelling). Wij vermoeden dat niet alle lieren even ver draaien per stap.</div>
+        <div class="btns"><button class="btn primary" id="ltCopy" type="button">Kopieer als tekst</button><button class="btn danger" id="ltClear" type="button">Wis de resultaten</button></div>
+        <textarea id="ltText" class="log" rows="6" readonly hidden aria-label="De resultaten als tekst"></textarea>
+      </div>
+    </div>
+
+    <div id="a-test" hidden>
+      <h3>Staan alle 8 lijnen strak?</h3>
+      <div class="card stack">
+        <div class="sub">Na het spannen, vóór je het blokje wegneemt: voel elke lijn even. Tik aan wat strak staat.</div>
+        <div class="boxsvg" id="tautSvg"></div>
+        <div class="checks" id="tautList"></div>
+        <div class="row"><span class="grow" id="tautSum">0 van 8 strak</span><button class="btn small" id="tautSave" type="button">Noteer in het logboek</button></div>
+        <div class="warnbox" id="tautAdvice" hidden></div>
+      </div>
+      <h3>De knop van de kist</h3>
+      <div class="card stack" >
+        <div class="sub">Draai aan de echte knop op de kist en druk erop. De app toont wat de kist ervan merkt.</div>
+        <div data-need="test_knob" class="stack">
+          <div class="row"><div class="grow"><b>Knoptest</b><div class="sub" id="knobTestSub">Staat uit.</div></div><label class="switch"><input type="checkbox" id="knobTestOn"><i></i></label></div>
+          <div class="figs"><div class="fig"><b id="ktTurns">0</b><span>klikken (+ rechts)</span></div><div class="fig"><b id="ktPress">0</b><span>kort gedrukt</span></div><div class="fig"><b id="ktLong">0</b><span>lang gedrukt</span></div></div>
+          <div class="btns" id="ktDemo" hidden><button class="btn small" type="button" data-pk="L">Demo: draai links</button><button class="btn small" type="button" data-pk="R">Demo: draai rechts</button><button class="btn small" type="button" data-pk="P">Demo: druk</button><button class="btn small" type="button" data-pk="H">Demo: lang</button></div>
+        </div>
+        <div class="note" id="ktRealNote" hidden>Met firmware 6.4.0 kan dit al zo: ga naar <b>Bedienen</b>, draai aan de echte knop en kijk of het menu op je telefoon mee beweegt. Een aparte knoptest met tellers vraagt protocol v2 (<code>test_knob</code>).</div>
+      </div>
+      <h3>Het ronde scherm</h3>
+      <div class="card stack">
+        <div data-need="test_display" class="row"><div class="grow"><b>Testbeeld</b><div class="sub">Zes seconden kleurvlakken en een rand, om barsten en dode zones te zien.</div></div><button class="btn small" id="dispTest" type="button">Toon</button></div>
+        <canvas id="dispCv" width="240" height="240" class="dispcv" hidden role="img" aria-label="Voorbeeld van het testbeeld"></canvas>
+        <div class="note">Wat de kist nu toont, lees je altijd mee onder <b>Bedienen</b>. Het scherm is links gebarsten; firmware 6.3.3 en later tekent alles in het hele rechterdeel.</div>
+      </div>
+      <h3>Warmte en ventilator</h3>
+      <div class="card stack">
+        <dl class="kv"><dt>Warmte bij de powerbank</dt><dd id="tTemp">–</dd><dt>Ventilator</dt><dd id="tFan">–</dd><dt>Aan sinds</dt><dd id="tUp">–</dd></dl>
+        <div data-need="test_fan" class="row"><div class="grow"><b>Ventilator even laten draaien</b><div class="sub">Vijf seconden op volle kracht.</div></div><button class="btn small" id="fanTest" type="button">Test</button></div>
+        <div class="note" id="tTempNote"></div>
+      </div>
+      <h3>De Bluetooth-verbinding</h3>
+      <div class="card stack">
+        <dl class="kv"><dt>Verbonden met</dt><dd id="lqName">–</dd><dt>Manier</dt><dd id="lqKind">–</dd><dt>Schermen ontvangen</dt><dd id="lqFrames">–</dd><dt>Tekens gestuurd</dt><dd id="lqSent">–</dd><dt>Antwoordtijd (laatste / gemiddeld)</dt><dd id="lqRtt">–</dd><dt>Keer te lang gewacht</dt><dd id="lqTo">–</dd><dt>Signaalsterkte</dt><dd id="lqRssi">–</dd></dl>
+        <div class="btns"><button class="btn" id="lqPing" type="button">Meet 5 keer</button></div>
+        <div class="sub" id="lqPingOut"></div>
+        <div class="log" id="lqTrace" tabindex="0" aria-label="Wat er over de verbinding ging"></div>
+      </div>
+    </div>
+
+    <div id="a-log" hidden>
+      <h3>Logboek van het afstellen</h3>
+      <div class="card stack">
+        <div class="sub">Alles wat je via de app antwoordde, met het uur erbij. Het blijft op deze telefoon bewaard.</div>
+        <div class="log big" id="wizLog" tabindex="0" aria-label="Logboek van het afstellen"></div>
+        <div class="btns"><button class="btn primary" id="wizLogCopy" type="button">Kopieer als tekst</button><button class="btn danger" id="wizLogClear" type="button">Wis het logboek</button></div>
+        <textarea id="wizLogText" class="log" rows="6" readonly hidden aria-label="Het logboek als tekst"></textarea>
+      </div>
+      <h3>Antwoorden per lijn</h3>
+      <div class="card"><div class="tblwrap"><table class="tbl" id="wizAnsTable"></table></div></div>
+    </div>
+  </section>
+
+  <!-- ZEE -->
+  <section id="v-zee">
+    <div class="hero">
+      <div class="heroTop">
+        <span class="pill live" id="statePill">live</span>
+        <h2 id="buoyName">Westhinder</h2>
+        <p class="lead" id="zeeLead">Je boei beweegt mee met deze zee.</p>
+      </div>
+      <div class="heroGap" aria-hidden="true"></div>
+      <div class="heroFig">
+        <div class="hs"><b id="fHs">1,4</b><span>m</span></div>
+        <dl class="hx">
+          <div><dt>Periode</dt><dd><span id="fTp">5,8</span> s</dd></div>
+          <div><dt>Komt uit</dt><dd><svg id="dirArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V4m-6 6 6-6 6 6"/></svg><span id="fDir">240°</span></dd></div>
+          <div><dt>Golflengte</dt><dd id="fLen">52 m</dd></div>
+          <div><dt>Snelheid</dt><dd id="fSpd">33 km/u</dd></div>
+        </dl>
+      </div>
+      <p class="sub" id="srcLine"></p>
+      <p class="sub" id="physNote">De golven zijn op schaal getekend uit de golfhoogte en de periode. Golflengte en snelheid zijn berekend uit de periode, voor diep water.</p>
+    </div>
+    <div class="btns" style="margin-top:18px">
+      <div class="needwrap" id="playWrap" data-need="pause"><button class="btn primary" id="playBtn" type="button">Even pauzeren</button></div>
+      <div class="needwrap" data-need="sleep"><button class="btn" id="sleepBtn" type="button">Laten slapen</button></div>
+      <div class="needwrap" data-need="park"><button class="btn" id="parkBtn" type="button">Parkeren en uitzetten</button></div>
+    </div>
+    <div class="card" id="parkConfirm" hidden style="margin-top:12px">
+      <div id="parkTxt">De boei gaat naar haar rusthoogte en blijft daar stil hangen. Daarna mag je de schakelaar achteraan uitzetten.</div>
+      <div class="btns" style="margin-top:12px"><button class="btn warm" id="parkYes" type="button">Ja, parkeer maar</button><button class="btn" id="parkNo" type="button">Toch niet</button></div>
+    </div>
+  </section>
+
+  <!-- MAQUETTE -->
+  <section id="v-maquette" hidden>
+    <h2>Je boei in de kist</h2>
+    <p class="lead" id="mqLead">Zo beweegt de maquette nu tussen haar palen.</p>
+    <p class="note" id="mqNote" style="margin:-8px 0 12px"></p>
+    <div class="card">
+      <canvas id="sea" width="1040" height="640" role="img" aria-label="Je boei tussen de palen, zoals ze nu beweegt"></canvas>
+      <div class="figs">
+        <div class="fig"><b id="mHeave">0</b><span>mm op en neer</span></div>
+        <div class="fig"><b id="mTilt">0</b><span>graden helling</span></div>
+        <div class="fig"><b id="mSway">0</b><span>mm opzij</span></div>
+      </div>
+    </div>
+    <h3>Hoe groot beweegt ze?</h3>
+    <div class="card stack" data-need="settings_set">
+      <label class="f" for="scaleR"><span>Schaal: <b id="scaleTxt" style="color:var(--fg)">1 m zee = 20 mm</b></span><input type="range" id="scaleR" min="5" max="40" step="1" value="20"></label>
+      <div class="chips"><button class="chip" type="button" data-sc="10">Klein</button><button class="chip" type="button" data-sc="20">Gewoon</button><button class="chip" type="button" data-sc="30">Groot</button></div>
+      <div class="row"><div class="grow"><b>Vanzelf passend</b><div class="sub">Elke zee vult de ruimte tussen de palen. Kalm en storm bewegen dan even groot, alleen trager of sneller.</div></div><label class="switch"><input type="checkbox" id="scaleAuto"><i></i></label></div>
+      <div class="note">Klein toont het verschil tussen een zware zee en een storm. Groot maakt een kalme zee levendiger. De grenzen blijven gelden.</div>
+    </div>
+    <h3>Van zee naar kist</h3>
+    <div class="card"><dl class="kv">
+      <dt>Zee die ze speelt</dt><dd id="mSea">–</dd>
+      <dt>Golfhoogte en periode</dt><dd id="mHsTp">–</dd>
+      <dt>Golflengte en snelheid</dt><dd id="mLen">–</dd>
+      <dt>Schaal op en neer</dt><dd id="mScale">–</dd>
+      <dt>Schaal opzij</dt><dd id="mScaleS">1 m zee = 8 mm</dd>
+      <dt>Grens op en neer</dt><dd id="mLimH">40 mm</dd>
+      <dt>Grens helling</dt><dd>20°</dd>
+      <dt>Grens opzij</dt><dd>10 mm</dd>
+    </dl>
+    <p class="note" style="margin:12px 0 0">De gewone schaal is die uit firmware 6.3. Dicht bij de grens remt de beweging zacht af, zodat een storm niet tegen de grens botst. De helling is de echte helling van de golf, tot 20°.</p></div>
+    <h3>Hoe gaat het met de kist?</h3>
+    <div class="card"><dl class="kv">
+      <dt>Warmte bij de powerbank</dt><dd id="kTemp">27,4 °C</dd>
+      <dt>Ventilator</dt><dd id="kFan">uit</dd>
+      <dt>Aan sinds</dt><dd id="kUp">0 u 03 min</dd>
+      <dt>Wifi in de kist</dt><dd id="kWifi">uit</dd>
+    </dl></div>
+  </section>
+
+  <!-- KAART -->
+  <section id="v-kaart" hidden>
+    <h2>Waar wil je naartoe?</h2>
+    <p class="lead">Sleep en zoom. Hoe dichter je komt, hoe meer plekken er verschijnen.</p>
+    <div class="chips" id="layerChips">
+      <button class="chip" type="button" data-l="a" aria-pressed="true">Alles</button>
+      <button class="chip" type="button" data-l="m" aria-pressed="false"><i style="background:var(--sea)"></i>Meetpunten</button>
+      <button class="chip" type="button" data-l="g" aria-pressed="false"><i style="background:var(--coral)"></i>Grote golven</button>
+      <button class="chip" type="button" data-l="s" aria-pressed="false"><i style="background:var(--surf)"></i>Surfing</button>
+    </div>
+    <div class="card" style="margin-top:12px;padding:8px">
+      <div id="mapBox">
+        <canvas id="map" tabindex="0" role="img" aria-label="Wereldkaart met boeien, plekken met grote golven en surfplekken. De lijst eronder toont wat in beeld is."></canvas>
+        <div class="mapbtns"><button type="button" id="zIn" aria-label="Inzoomen">+</button><button type="button" id="zOut" aria-label="Uitzoomen">−</button><button type="button" id="zHome" aria-label="Terug naar de Noordzee" style="font-size:16px">⌂</button><button type="button" id="zWorld" aria-label="Hele wereld tonen" style="font-size:15px">◯</button></div>
+      </div>
+      <div class="note" id="mapNote" style="margin:8px 6px 2px"></div>
+    </div>
+    <h3 id="spotCount">Nu in beeld</h3>
+    <div class="card" style="padding-block:6px"><div class="list" id="spotList"></div></div>
+    <p class="note" style="margin-top:12px">De surflijst is een eigen top 100: de lijst van CNN Travel als ruggengraat, aangevuld met plekken uit The Inertia, inkl en eigen keuze. Posities zijn afgerond. De golfhoogtes bij “voorbeeld” zijn verzonnen voorbeelden: de app haalt nog geen echte metingen op. Plekken, stationscodes en historische feiten zijn echt.</p>
+  </section>
+
+  <!-- BRON -->
+  <section id="v-bron" hidden>
+    <h2>Waar komt de zee vandaan?</h2>
+    <p class="lead">Kies hoe de metingen bij je boei komen, en welke zee ze speelt.</p>
+    <div id="realBron" hidden>
+      <h3>Boeien in je kist</h3>
+      <div class="card stack">
+        <div class="sub">Firmware 6.4.0 heeft haar eigen lijst. De app leest ze uit het menu van de kist en kiest voor jou.</div>
+        <div class="btns"><button class="btn primary" id="rbRead" type="button">Lees de lijst uit de kist</button></div>
+        <div class="list" id="rbList"></div>
+      </div>
+      <h3>Vaste zeeën in je kist</h3>
+      <div class="card stack">
+        <div class="btns"><button class="btn" id="rpRead" type="button">Lees de vaste zeeën</button><button class="btn" id="rpLast" type="button">Speel de laatst bewaarde zee</button></div>
+        <div class="list" id="rpList"></div>
+        <div class="note">Afspelen uit het geheugen zet de wifi van de kist uit (zo werkt firmware 6.4.0).</div>
+      </div>
+      <h3>Wat de app later zelf doorstuurt</h3>
+    </div>
+    <div data-need="data"><div class="seg" id="dataSeg">
+      <button type="button" data-v="phone" aria-pressed="false">Live via telefoon</button>
+      <button type="button" data-v="wifi" aria-pressed="false">Eigen wifi</button>
+      <button type="button" data-v="offline" aria-pressed="true">Uit het geheugen</button>
+    </div></div>
+    <p class="note" id="dataNote" style="margin-top:8px"></p>
+    <h3>Boeien</h3>
+    <input type="search" id="buoySearch" placeholder="Zoek een boei" aria-label="Zoek een boei">
+    <p class="note" style="margin:8px 2 0">De golfhoogtes in deze lijst zijn voorbeelden, geen metingen.</p>
+    <div class="card" style="margin-top:8px;padding-block:6px" data-need="source"><div class="list" id="buoyList"></div></div>
+    <h3>Sferen</h3>
+    <div class="card stack" data-need="source">
+      <div class="chips" id="moodBtns"></div>
+      <div class="note" id="moodNote">Een sfeer is geen meting. De zee is verzonnen, verandert langzaam en vanzelf, en gebruikt de hele ruimte tussen de palen. Puur om naar te kijken.</div>
+    </div>
+    <h3>Een vaste zee</h3>
+    <div data-need="source"><div class="btns" id="presetBtns"></div></div>
+    <p class="note" style="margin-top:14px">Opnames en alles wat in de kist bewaard staat, vind je onder Geheugen.</p>
+  </section>
+
+  <!-- GEHEUGEN -->
+  <section id="v-geheugen" hidden>
+    <h2>Wat je boei onthoudt</h2>
+    <p class="lead">Dit staat in de kist zelf. Je speelt het af met de draaiknop, ook zonder telefoon, zonder wifi en zonder Bluetooth.</p>
+    <div class="card" id="realMem" hidden>
+      <div class="stack">
+        <div><b>Uit het menu van je kist</b><div class="sub">Firmware 6.4.0: de app leest de opnames uit het menu “Replay” en bedient het voor jou.</div></div>
+        <div class="btns"><button class="btn primary" id="rmRead" type="button">Lees de opnames uit de kist</button><button class="btn" id="rmHist" type="button">Speel het logboek versneld</button></div>
+      </div>
+    </div>
+    <div class="card" data-need="lib_sync" style="margin-top:12px">
+      <div class="row"><div class="grow"><b id="memTxt">–</b><div class="sub" id="memSub">–</div></div></div>
+      <div class="bar" style="margin-top:10px"><i id="memBar"></i></div>
+    </div>
+    <h3>Boeien in de kist <span class="tag" id="libCount">0 van 200</span></h3>
+    <p class="note" style="margin-top:-4px">Van elke boei bewaart de kist één zee. Ze speelt die als een lus van ongeveer 30 minuten die naadloos in zichzelf overgaat. Draai aan de knop om van boei te wisselen.</p>
+    <div class="card stack" data-need="lib_sync">
+      <div class="row"><div class="grow"><b>Vanzelf wisselen</b><div class="sub">Na elke lus zacht overgaan naar de volgende boei.</div></div><label class="switch"><input type="checkbox" id="autoOn"><i></i></label></div>
+      <button class="btn primary" id="libSync" type="button">Ververs alle boeien via Bluetooth</button>
+    </div>
+    <div class="card" style="padding-block:6px;margin-top:12px" data-need="lib_play"><div class="list" id="libList"></div></div>
+    <h3>Opnames <span class="tag" id="recCount">0 van 24</span></h3>
+    <div class="card" style="padding-block:6px"><div class="list" id="recList"></div></div>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="recNow" type="button">Bewaar de zee van nu</button><button class="btn" id="rec24" type="button">Bewaar de laatste 24 uur</button></div>
+    <div class="row" style="margin-top:12px"><span class="sub grow">Afspeelsnelheid</span>
+      <select id="speedSel" style="width:auto" aria-label="Afspeelsnelheid"><option value="1">echte tijd</option><option value="10">10 × sneller</option><option value="60">60 × sneller</option><option value="360">1 dag in 4 minuten</option></select></div>
+    
+    
+    
+    <h3>Altijd aanwezig</h3>
+    <div class="card" style="padding-block:6px" data-need="source"><div class="list" id="fixList"></div></div>
+    <h3>Logboek</h3>
+    <div class="card stack" data-need="log_clear">
+      <div><b id="logTxt">–</b><div class="sub" id="logSub">–</div></div>
+      <div class="btns"><button class="btn" id="logPlay" type="button">Speel als tijdopname</button><button class="btn danger" id="logClear" type="button">Logboek wissen</button></div>
+      <div id="logConfirm" hidden><div>Alle bewaarde metingen gaan weg. De opnames blijven.</div><div class="btns" style="margin-top:10px"><button class="btn warm" id="logYes" type="button">Ja, wis het logboek</button><button class="btn" id="logNo" type="button">Toch niet</button></div></div>
+    </div>
+  </section>
+
+  <!-- KIST -->
+  <section id="v-kist" hidden>
+    <h2>Je kist</h2>
+    <p class="lead">Onderhoud, fijn afregelen en nieuwe firmware.</p>
+    <div class="seg" id="kistSeg">
+      <button type="button" data-k="onderhoud" aria-pressed="true">Onderhoud</button>
+      <button type="button" data-k="service" aria-pressed="false">Service</button>
+      <button type="button" data-k="updates" aria-pressed="false">Updates</button>
+    </div>
+
+    <div id="k-onderhoud">
+      <h3>De lijnen</h3>
+      <div class="card stack">
+        <div class="row"><div class="grow"><b>Lijnen spannen</b><div class="sub">Schuif het blok onder de boei en hou haar rechtop. De app begeleidt je onder Afstellen.</div></div><button class="btn small primary" id="tightBtn" type="button">Start</button></div>
+        <div class="row"><div class="grow"><b>Bij elke start opnieuw spannen</b><div class="sub" id="tightStartSub"></div></div><label class="switch"><input type="checkbox" id="tightStart"><i></i></label></div>
+        <div class="row"><div class="grow"><b>Draairichting van de motoren</b><div class="sub">Lijn per lijn: werd ze korter? Daarna spant de kist meteen opnieuw.</div></div><button class="btn small" id="dirBtn" type="button">Start</button></div>
+        <div class="row"><div class="grow"><b>Lieren testen</b><div class="sub">Eén lier bewegen, meten met de lat, richting omdraaien.</div></div><button class="btn small" id="lierBtn" type="button">Open</button></div>
+      </div>
+      <h3>Rusthoogte</h3>
+      <div class="card stack">
+        <label class="f">Hoogte waarop de boei hangt als de zee stil is <b id="restVal" style="color:var(--fg)">–</b><input type="range" id="restR" min="45" max="75" step="1" value="60"></label>
+        <div class="row"><span class="sub grow">Van 45 tot 75 mm. De boei beweegt mee terwijl de kist de waarde instelt.</span><button class="btn small" id="restSave" type="button">Bewaar</button></div>
+      </div>
+      <h3>Boeien in de kist</h3>
+      <div class="card row"><div class="grow"><b id="kLibN">5 boeien bewaard</b><div class="sub">Elke boei speelt als een lus van ongeveer 30 minuten.</div></div><button class="btn small" id="kLibGo" type="button">Bekijk de lijst</button></div>
+      <h3>Slapen</h3>
+      <div class="card stack" data-need="sleep_set">
+        <div class="sub" id="sleepSub"></div>
+        <label class="f">Slaaptimer<select id="sleepTimer"><option value="0">uit</option><option value="30">na 30 minuten</option><option value="60">na 1 uur</option><option value="120">na 2 uur</option></select></label>
+        <div class="row"><div class="grow"><b>Elke nacht slapen</b><div class="sub">De boei wordt 's ochtends vanzelf weer wakker.</div></div><label class="switch"><input type="checkbox" id="sleepNight"><i></i></label></div>
+        <div class="grid2"><label class="f">Slapen om<input type="time" id="sleepFrom" value="23:00"></label><label class="f">Wakker om<input type="time" id="sleepTo" value="07:00"></label></div>
+        <div class="note">In slaap hangt de boei stil op haar rusthoogte, met gespannen lijnen. De ventilator gaat uit en het scherm wordt donker, of toont heel zacht de klok als je dat hieronder aanzet. Bluetooth blijft luisteren.</div>
+      </div>
+      <h3>Het ronde scherm</h3>
+      <div class="card stack">
+        <label class="f">Helderheid <b id="brightVal" style="color:var(--fg)">70 %</b><input type="range" id="bright" min="5" max="100" step="5" value="70"></label>
+        <label class="f">Het scherm kijkt naar<select id="headSel"></select><small>Zo weet de kist uit welke richting de golven moeten komen.</small></label>
+      </div>
+      <div class="card stack" data-need="screen_set" style="margin-top:12px">
+        <canvas id="rnd" width="480" height="480" role="img" aria-label="Voorbeeld van het ronde scherm op de kist"></canvas>
+        <div class="sub" style="text-align:center" id="rndSub">Zo ziet het schermpje er nu uit.</div>
+        <button class="btn small" id="logoBtn" type="button" style="align-self:center">Toon het startscherm</button>
+        <div class="row"><div class="grow"><b>Klok tonen</b><div class="sub">Wisselt af met de gegevens van de boei.</div></div><label class="switch"><input type="checkbox" id="scrClock"><i></i></label></div>
+        <label class="f">Wisselen om de<select id="scrSwap"><option value="10">10 seconden</option><option value="20">20 seconden</option><option value="30">30 seconden</option><option value="60">1 minuut</option></select></label>
+        <div class="row"><div class="grow"><b>Klok in slaap</b><div class="sub">Heel zacht, zodat je 's nachts het uur ziet.</div></div><label class="switch"><input type="checkbox" id="scrSleep"><i></i></label></div>
+        <div class="note">De kist heeft geen eigen klok. De app zet het uur bij elke Bluetooth-verbinding. Valt de stroom weg, dan toont het scherm geen klok tot je telefoon weer verbindt.</div>
+      </div>
+      <h3>Ventilator</h3>
+      <div class="card stack" data-need="fan">
+        <div><div class="sub" style="margin-bottom:6px">Ventilator</div>
+          <div class="seg" id="fanSeg"><button type="button" data-v="auto" aria-pressed="true">Vanzelf</button><button type="button" data-v="on" aria-pressed="false">Aan</button><button type="button" data-v="off" aria-pressed="false">Uit</button></div></div>
+        <div class="grid2"><label class="f">Aan vanaf (°C)<input type="number" id="fanOn" value="30" min="25" max="40"></label><label class="f">Uit onder (°C)<input type="number" id="fanOff" value="27" min="20" max="38"></label></div>
+        <button class="btn small" id="fanSave" type="button">Bewaar deze temperaturen</button>
+      </div>
+      <h3>Verbindingen</h3>
+      <div class="card stack">
+        <div class="row" data-need="wifi"><div class="grow"><b>Wifi in de kist</b><div class="sub" id="wifiSub"></div></div><label class="switch"><input type="checkbox" id="wifiOn"><i></i></label></div>
+        <div class="row" data-need="pair"><div class="grow"><b>Koppelen met een code</b><div class="sub" id="pairSub">Zo zal het gaan zodra het nieuwe scherm erin zit.</div></div><button class="btn small" id="pairShow" type="button">Koppelen</button></div>
+        <div class="row" data-need="reboot"><div class="grow"><b>Kist opnieuw starten</b></div><button class="btn small" id="rebootBtn" type="button">Herstart</button></div>
+      </div>
+    </div>
+
+    <div id="k-service" hidden>
+      <div class="warnbox" style="margin-top:16px">
+        Dit is voor het inbouwen en het fijn afregelen. De kist weigert alles wat buiten haar vaste grenzen valt, maar met een verkeerde waarde kan een lijn wel overslaan.
+        <div class="row" style="margin-top:10px"><div class="grow"><b>Toon de instellingen</b></div><label class="switch"><input type="checkbox" id="advOn"><i></i></label></div>
+      </div>
+      <div id="advBody" hidden>
+        <h3>Eén lier bewegen</h3>
+        <div class="card row"><div class="grow"><b>Lieren testen</b><div class="sub">Met tekening, meten met de lat en een tabel om door te sturen.</div></div><button class="btn small primary" id="lierBtn2" type="button">Open</button></div>
+        <h3>Motoren</h3>
+        <div class="card stack" data-need="settings_set">
+          <div class="grid2">
+            <label class="f">Stroom bij bewegen (mA)<input type="number" id="sRun" value="150"><small>hoogstens 200</small></label>
+            <label class="f">Stroom bij stilstand (%)<input type="number" id="sHold" value="60"><small>30 tot 100</small></label>
+            <label class="f">Hoogste lijnsnelheid (mm/s)<input type="number" id="sSpd" value="60"><small>hoogstens 60</small></label>
+          </div>
+          <button class="btn small" data-save="motor" type="button">Bewaren</button>
+        </div>
+        <h3>Hoe ver de boei mag bewegen</h3>
+        <div class="card stack" data-need="settings_set">
+          <div class="grid2">
+            <label class="f">Kantelen (°)<input type="number" id="sTilt" value="20"><small>hoogstens 20</small></label>
+            <label class="f">Op en neer (± mm)<input type="number" id="sHeave" value="40"><small>hoogstens 40</small></label>
+            <label class="f">Zijwaarts (± mm)<input type="number" id="sSway" value="10"><small>hoogstens 10</small></label>
+            <label class="f">Draaien (± °)<input type="number" id="sYaw" value="3"><small>hoogstens 3</small></label>
+          </div>
+          <button class="btn small" data-save="env" type="button">Bewaren</button>
+        </div>
+        <h3>Maten van de palen</h3>
+        <div class="card stack" data-need="settings_set">
+          <div class="grid2">
+            <label class="f">Katrol boven het dek (mm)<input type="number" id="sPz" value="366"></label>
+            <label class="f">Katrol naar binnen (mm)<input type="number" id="sPin" value="7.8" step="0.1"></label>
+          </div>
+          <div class="note">Meet na met de lijnen onder spanning. Pas alleen aan bij meer dan 2 mm verschil.</div>
+          <button class="btn small" data-save="geo" type="button">Bewaren</button>
+        </div>
+        <h3>Diagnose</h3>
+        <div class="card"><dl class="kv"><dt>Signaalsterkte</dt><dd id="dgRssi">–</dd><dt>Vrij geheugen</dt><dd id="dgHeap">–</dd><dt>Laatste herstart door</dt><dd id="dgReset">–</dd><dt>Klok van de kist</dt><dd id="dgClock">–</dd></dl>
+        <p class="note" id="dgNote" style="margin:10px 0 0"></p></div>
+        <h3>Wat de kist vertelt</h3>
+        <div class="log" id="log" tabindex="0" aria-label="Logboek van de kist"></div>
+      </div>
+    </div>
+
+    <div id="k-updates" hidden>
+      <h3>Firmware</h3>
+      <div class="card"><dl class="kv"><dt>Nu op de kist</dt><dd id="uCur">6.4-demo</dd><dt>Plaats voor een update</dt><dd>6,5 MB</dd></dl></div>
+      <div id="wifiUpd" hidden>
+        <h3>Update via wifi (firmware 6.4.0)</h3>
+        <div class="card stack">
+          <div class="sub">Zo werkt het vandaag: de kist parkeert, start haar wifi en wacht op het bestand. De app zet de kist in die stand en toont het adres dat ze meldt. Het bestand zelf stuur je dan met de browser van je telefoon of laptop.</div>
+          <button class="btn primary" id="wuStart" type="button">Zet de kist in de update-stand</button>
+          <div class="story" id="wuOut" hidden></div>
+        </div>
+      </div>
+      <h3>Een nieuwe versie sturen via Bluetooth</h3>
+      <div class="card stack" data-need="ota_done">
+        <label class="f">Kies het bestand firmware.bin<input type="file" id="fwFile" accept=".bin"></label>
+        <div class="sub" id="fwInfo">Nog geen bestand gekozen.</div>
+        <button class="btn primary" id="fwStart" type="button" disabled>Stuur de update</button>
+        <div id="fwBox" hidden><div class="bar"><i id="fwBar"></i></div><div class="sub" id="fwTxt" style="margin-top:6px"></div></div>
+        <div class="note">De boei wordt eerst geparkeerd. Daarna bevestig je met de knop op de kist. Hou je telefoon dichtbij tot de kist opnieuw gestart is.</div>
+      </div>
+      <div class="card" id="knobConfirm" hidden style="margin-top:12px">
+        <div class="round"><div><small>UPDATE</small>druk op<br>de knop</div></div>
+        <div class="sub" style="text-align:center">In deze proefversie druk je hier zelf op de knop van de kist.</div>
+        <div class="btns" style="margin-top:12px"><button class="btn primary" id="knobPress" type="button">Knop indrukken</button><button class="btn" id="knobCancel" type="button">Toch niet</button></div>
+      </div>
+    </div>
+  </section>
+  <div class="demo" id="demoNote"></div>
+</div>
+
+<nav class="tabs" aria-label="Schermen"><div>
+  <button class="tab" data-tab="bedien" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.500"/><path d="M12 3v3"/></svg>Bedienen</button>
+  <button class="tab" data-tab="afstel" type="button"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Afstellen</button>
+  <button class="tab" data-tab="zee" type="button"><svg viewBox="0 0 24 24"><path d="M2 16c2.500 0 2.500-2 5-2s2.500 2 5 2 2.500-2 5-2 2.500 2 5 2M2 20c2.500 0 2.500-2 5-2s2.500 2 5 2 2.500-2 5-2 2.500 2 5 2M12 13V4m-3 3h6"/></svg>Zee</button>
+  <button class="tab" data-tab="maquette" type="button"><svg viewBox="0 0 24 24"><path d="M5 20V4M19 20V4M3 20h18M12 16V9m-3 7h6l-1 2h-4zM5 5l7 6 7-6"/></svg>Maquette</button>
+  <button class="tab" data-tab="kaart" type="button"><svg viewBox="0 0 24 24"><path d="M9 4 3 6.500v13.500l6-2.500 6 2.500 6-2.500V4l-6 2.500zM9 4v13.500M15 6.500V20"/></svg>Kaart</button>
+  <button class="tab" data-tab="bron" type="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.500 3 14.500 0 18M12 3c-3 3.500-3 14.500 0 18"/></svg>Bron</button>
+  <button class="tab" data-tab="geheugen" type="button"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM9 3v6h6V3M9 21v-6h7v6"/></svg>Geheugen</button>
+  <button class="tab" data-tab="kist" type="button"><svg viewBox="0 0 24 24"><path d="M4 9h16v10H4zM4 9l2-4h12l2 4M10 13h4"/></svg>Kist</button>
+</div></nav>
+
+<div id="toast" hidden role="status"></div>
+
+<div class="sheet" id="spotSheet" hidden><div>
+  <div class="row"><div class="rank" id="spRank" hidden></div><h2 style="margin:0" id="spName" class="grow">–</h2></div>
+  <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:8px"><span class="tag" id="spKind"></span><span class="tag" id="spPos"></span></div>
+  <p id="spNote" style="margin:12px 0 8px"></p>
+  <div class="story" id="spRecBox" style="margin:10px 0"><b>Een moment om te onthouden</b><div id="spRec" style="margin-top:4px"></div></div>
+  <dl class="kv" style="margin:12px 0"><dt>Gegevens komen van</dt><dd id="spSrc" style="font-weight:600"></dd><dt>Voorbeeld, geen meting</dt><dd id="spEx"></dd></dl>
+  <div class="btns" data-need="source"><button class="btn primary" id="spLive" type="button">Speel deze zee</button><button class="btn warm" id="spStorm" type="button">Speel die storm</button></div>
+  <div class="btns" style="margin-top:10px" data-need="lib_put"><button class="btn" id="spKnob" type="button">Zet in de kist</button><button class="btn" id="spKeep" type="button">Bewaar de storm in de kist</button></div>
+  <p class="note" id="spScale" style="margin-top:10px">De kist schaalt de beweging naar wat de boei tussen de palen aankan.</p>
+  <button class="btn small" id="spClose" type="button" style="margin-top:8px">Sluiten</button>
+</div></div>
+
+<div class="sheet" id="pairSheet" hidden><div>
+  <h2 style="margin-top:0">Je telefoon koppelen</h2>
+  <p class="sub">Zo zal koppelen gaan zodra de kist een code kan tonen. Dit werkt nu alleen op de demo-kist.</p>
+  <ol class="note" style="padding-left:20px;margin:6px 0">
+    <li>Houd de knop op de kist één seconde in, draai naar <b>Telefoon koppelen</b> en druk kort. Dat blijft twee minuten open.</li>
+    <li>Het ronde scherm toont een code van zes cijfers.</li>
+    <li>Tik die code hier in.</li>
+  </ol>
+  <div class="round"><div><small>KOPPELEN</small><span id="pairCode">482 913</span></div></div>
+  <label class="f">Code van het scherm<input type="text" inputmode="numeric" id="pairIn" maxlength="7" placeholder="000 000" autocomplete="off"></label>
+  <div class="btns" style="margin-top:12px"><button class="btn primary" id="pairGo" type="button">Koppelen</button><button class="btn" id="pairClose" type="button">Sluiten</button></div>
+</div></div>
+
+<div class="sheet" id="connSheet" hidden><div>
+  <h2 style="margin-top:0">Verbinden met je kist</h2>
+  <div class="row"><span class="dot" id="csDot"></span><b class="grow" id="csState">–</b></div>
+  <p class="sub" id="csDetail" style="margin:6px 0 12px"></p>
+  <div class="warnbox" id="csErr" hidden role="alert" style="margin-bottom:12px"></div>
+  <div class="stack">
+    <button class="btn primary" id="csFind" type="button">Zoek mijn kist via Bluetooth</button>
+    <button class="btn small" id="csWide" type="button">Niet gevonden? Zoek breder</button>
+    <button class="btn" id="csDrop" type="button" hidden>Verbreek de verbinding</button>
+  </div>
+  <div class="warnbox" style="margin-top:14px"><b>Nog geen koppelcode.</b> De kist vraagt nu geen code en de verbinding is niet beveiligd. Wie binnen ongeveer 10 meter deze app heeft, kan verbinden en de knop bedienen. Zo is het afgesproken tot het nieuwe scherm erin zit; daarna komt er een code van zes cijfers.</div>
+  <h3 style="margin-top:20px">Demo-kist</h3>
+  <p class="sub" style="margin:0 0 10px">Een nagebootste kist in de app zelf. Handig om alles uit te proberen zonder dat er iets beweegt.</p>
+  <div class="grid2">
+    <label class="f">Hoe start ze?<select id="csScenario"><option value="normal">gewoon, ze speelt</option><option value="first">eerste start (alles afstellen)</option><option value="powerloss">na een stroomonderbreking</option></select></label>
+    <label class="f">Tempo<select id="csSpeed"><option value="1">echte tijd</option><option value="4">4 × sneller</option></select></label>
+  </div>
+  <div class="btns" style="margin-top:12px"><button class="btn" id="csDemo" type="button">Start de demo-kist</button><button class="btn" id="csClose" type="button">Sluiten</button></div>
+  <p class="note" id="csHow" style="margin-top:12px"></p>
+</div></div>
+
+<script src="js/vendor/jsvectormap.min.js"></script>
+<script src="js/vendor/world.js"></script>
+<script src="js/vendor/capacitor-ble.js"></script>
+<script src="js/screen.js"></script>
+<script src="js/sim-fw.js"></script>
+<script src="js/link.js"></script>
+<script src="js/knob.js"></script>
+<script src="js/box.js"></script>
+<script src="js/app.js"></script>
+<script src="js/remote.js"></script>
+<script src="js/wizard.js"></script>
+<script src="js/tests.js"></script>
+<script src="js/start.js"></script>
+</body>
+</html>

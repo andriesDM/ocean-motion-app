@@ -1,0 +1,25 @@
+{
+  "name": "ocean-motion-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Ocean Motion – bediening en afstellen van de kist via Bluetooth (webapp in een Capacitor-jasje voor Android)",
+  "license": "UNLICENSED",
+  "scripts": {
+    "build:ble": "esbuild src/ble-native.js --bundle --format=iife --target=es2019 --minify --outfile=www/js/vendor/capacitor-ble.js",
+    "build:single": "node tools/make-single.js",
+    "build": "npm run build:ble && npm run build:single",
+    "serve": "npx --yes http-server www -p 8080 -c-1"
+  },
+  "dependencies": {
+    "@capacitor-community/bluetooth-le": "8.4.0",
+    "@capacitor/android": "8.3.8",
+    "@capacitor/core": "8.3.8"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.3.8",
+    "esbuild": "0.28.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
