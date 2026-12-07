@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # nodig om de APK als download (release) klaar te zetten
 
 jobs:
   apk:
@@ -63,3 +63,17 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 90
+
+      # Zet de APK ook als gewone download klaar: github.com/<naam>/ocean-motion-app/releases/latest
+      # (zonder aanmelden te openen op de tablet of telefoon). De vorige download wordt vervangen.
+      - name: APK als download klaarzetten
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Ocean-Motion.apk
+          gh release delete laatste --yes --cleanup-tag || true
+          sleep 3
+          gh release create laatste Ocean-Motion.apk --target "$GITHUB_SHA" \
+            --title "Ocean Motion app (laatste bouw)" \
+            --notes "Tik op Ocean-Motion.apk om te downloaden en te installeren. Proefversie: nog niet getest op de echte kist."

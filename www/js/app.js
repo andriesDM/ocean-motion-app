@@ -5,7 +5,7 @@
 const $=id=>document.getElementById(id);
 const nl=(v,d=1)=>v==null||!isFinite(v)?"–":Number(v).toFixed(d).replace(".",",");
 function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
-(function(){const h=new Date().getHours();$("hello").textContent=(h<6?"Goedenacht":h<12?"Goedemorgen":h<18?"Goedemiddag":"Goedenavond")+", Andries"})();
+(function(){const h=new Date().getHours();$("hello").textContent=(h<6?"Goedenacht":h<12?"Goedemorgen":h<18?"Goedemiddag":"Goedenavond")})();
 const Box=OM.Box,{BUOYS,MOODS,PRESETS,LIM,REC_MAX,LIB_MAX}=Box.DATA;
 const WINCH=OM.Screen.LINE_NL;
 /* de schermen lezen de toestand van de kist waarmee we nu praten: de demo-kist of de echte */

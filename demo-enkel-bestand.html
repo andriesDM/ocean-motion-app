@@ -215,7 +215,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="wrap">
   <header class="top">
-    <div class="hello"><small>Ocean Motion</small><span id="hello">Dag Andries</span></div>
+    <div class="hello"><small>Ocean Motion</small><span id="hello">Welkom</span></div>
     <button class="conn" id="connBtn" type="button" aria-haspopup="dialog"><span class="dot" id="connDot"></span><span id="connTxt">Demo-kist</span></button>
   </header>
   <div class="strip" id="modeStrip" role="status"></div>
@@ -1877,7 +1877,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
 const $=id=>document.getElementById(id);
 const nl=(v,d=1)=>v==null||!isFinite(v)?"–":Number(v).toFixed(d).replace(".",",");
 function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
-(function(){const h=new Date().getHours();$("hello").textContent=(h<6?"Goedenacht":h<12?"Goedemorgen":h<18?"Goedemiddag":"Goedenavond")+", Andries"})();
+(function(){const h=new Date().getHours();$("hello").textContent=(h<6?"Goedenacht":h<12?"Goedemorgen":h<18?"Goedemiddag":"Goedenavond")})();
 const Box=OM.Box,{BUOYS,MOODS,PRESETS,LIM,REC_MAX,LIB_MAX}=Box.DATA;
 const WINCH=OM.Screen.LINE_NL;
 /* de schermen lezen de toestand van de kist waarmee we nu praten: de demo-kist of de echte */
