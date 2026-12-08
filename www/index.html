@@ -15,6 +15,7 @@
 <div class="wrap">
   <header class="top">
     <div class="hello"><small>Ocean Motion</small><span id="hello">Welkom</span></div>
+    <button class="conn pp" id="ppBtn" type="button" hidden>Play</button>
     <button class="conn" id="connBtn" type="button" aria-haspopup="dialog"><span class="dot" id="connDot"></span><span id="connTxt">Demo-kist</span></button>
   </header>
   <div class="strip" id="modeStrip" role="status"></div>
@@ -86,23 +87,31 @@
     <div id="a-lier" hidden>
       <h3>Lieren testen</h3>
       <div class="card stack">
-        <div class="sub">Tik op een lijn. Laat die ene lier een stukje in of uit draaien en meet met een lat hoeveel de lijn echt bewoog.</div>
+        <div class="sub">Tik op een lijn. Laat die ene lier in of uit draaien: een stukje om te meten, of blijven winden om een spoel op of af te winden.</div>
         <div class="boxsvg" id="ltSvg"></div>
         <div class="chips" id="ltChips" role="group" aria-label="Kies een lier"></div>
         <div><b id="ltName">–</b><div class="sub" id="ltWhere"></div></div>
         <div id="ltJog" data-need="jog" class="stack">
           <div><div class="sub" style="margin-bottom:6px">Stap</div>
-            <div class="seg" id="ltStep"><button type="button" data-mm="1" aria-pressed="false">1 mm</button><button type="button" data-mm="5" aria-pressed="false">5 mm</button><button type="button" data-mm="15" aria-pressed="true">15 mm</button></div></div>
+            <div class="seg" id="ltStep"><button type="button" data-mm="5" aria-pressed="false">5 mm</button><button type="button" data-mm="25" aria-pressed="true">25 mm</button><button type="button" data-mm="100" aria-pressed="false">100 mm</button></div></div>
           <div class="btns"><button class="btn primary" id="ltIn" type="button">Lijn IN (korter)</button><button class="btn" id="ltOut" type="button">Lijn UIT (langer)</button></div>
+          <div data-need="wind" class="stack">
+            <div class="sub">Blijven winden (voor een hele spoel). De lier stopt als je op Stop tikt, of vanzelf na 2,5 m.</div>
+            <div class="btns"><button class="btn" id="ltWindIn" type="button">Blijf opwinden</button><button class="btn" id="ltWindOut" type="button">Blijf vieren</button><button class="btn danger" id="ltWindStop" type="button" disabled>Stop</button></div>
+          </div>
           <div class="row" id="ltPauseRow" hidden><span class="sub grow">Eén lier bewegen kan alleen als de boei gepauzeerd is.</span><button class="btn small warm" id="ltPause" type="button">Pauzeer</button></div>
         </div>
         <div class="sub" id="ltMoved">Nog niet bewogen.</div>
-        <div class="note" id="ltRealNote" hidden>Met firmware 6.4.0 kan één lier alleen bewegen binnen <b>Richtingen leren</b> (Stap voor stap): daar draait elke lier 15 mm in. Meet het daar en noteer het hier. Los in- en uitdraaien vraagt protocol v2 (opdracht <code>jog</code>).</div>
+        <div class="note" id="ltRealNote" hidden>De app bedient hiervoor het menu <b>Winch by hand</b> van je kist (firmware 6.4.4 of nieuwer). De lier draait op lage stroom: loopt een lijn vast, dan slipt de motor. De getallen zijn wat de kist denkt te bewegen; meet zelf na met een lat.</div>
+        <div class="warnbox stack" id="ltDone" hidden>
+          <div><b>De lieren staan open in de kist.</b> Na winden met de hand weet de kist niet meer hoe lang de lijnen zijn. Sluit af met één van de twee:</div>
+          <div class="btns"><button class="btn primary" id="ltDoneZero" type="button">Boei staat op het blokje, alle 8 strak: dit is nul</button><button class="btn" id="ltDoneTight" type="button">Alle 8 opwinden en spannen</button></div>
+        </div>
       </div>
       <h3>Wat je mat</h3>
       <div class="card stack">
         <div class="grid2">
-          <label class="f">Gevraagd (mm)<input type="number" id="ltExp" value="15" min="1" max="20" step="1"></label>
+          <label class="f">Gevraagd (mm)<input type="number" id="ltExp" value="25" min="1" max="2500" step="1"></label>
           <label class="f">Gemeten met de lat (mm)<input type="text" id="ltMeas" maxlength="6" placeholder="bv. 14,5" inputmode="decimal" autocomplete="off"></label>
         </div>
         <div><div class="sub" style="margin-bottom:6px">Bij “Lijn IN” werd de lijn</div>
@@ -110,6 +119,7 @@
         <label class="f">Opmerking<input type="text" id="ltNote" maxlength="80" placeholder="bv. schokt, slipt, traag"></label>
         <div class="row"><span class="grow" id="ltFactor">Factor: –</span><button class="btn small primary" id="ltSave" type="button">Noteer voor deze lier</button></div>
         <div class="row" data-need="dir_set"><div class="grow"><b>Richting omdraaien</b><div class="sub" id="ltDirSub">De kist draait deze lier voortaan andersom.</div></div><label class="switch"><input type="checkbox" id="ltFlip"><i></i></label></div>
+        <div class="row" data-need="dir_get"><span class="sub grow">De richtingen worden in de kist bewaard, niet in de app.</span><button class="btn small" id="ltReadDir" type="button">Lees ze uit de kist</button></div>
       </div>
       <h3>Resultaten</h3>
       <div class="card stack">
@@ -137,7 +147,7 @@
           <div class="figs"><div class="fig"><b id="ktTurns">0</b><span>klikken (+ rechts)</span></div><div class="fig"><b id="ktPress">0</b><span>kort gedrukt</span></div><div class="fig"><b id="ktLong">0</b><span>lang gedrukt</span></div></div>
           <div class="btns" id="ktDemo" hidden><button class="btn small" type="button" data-pk="L">Demo: draai links</button><button class="btn small" type="button" data-pk="R">Demo: draai rechts</button><button class="btn small" type="button" data-pk="P">Demo: druk</button><button class="btn small" type="button" data-pk="H">Demo: lang</button></div>
         </div>
-        <div class="note" id="ktRealNote" hidden>Met firmware 6.4.0 kan dit al zo: ga naar <b>Bedienen</b>, draai aan de echte knop en kijk of het menu op je telefoon mee beweegt. Een aparte knoptest met tellers vraagt protocol v2 (<code>test_knob</code>).</div>
+        <div class="note" id="ktRealNote" hidden>Dit kan al zo: ga naar <b>Bedienen</b>, draai aan de echte knop en kijk of het menu op je telefoon mee beweegt. Een aparte knoptest met tellers vraagt protocol v2 (<code>test_knob</code>).</div>
       </div>
       <h3>Het ronde scherm</h3>
       <div class="card stack">
@@ -275,7 +285,7 @@
     <div id="realBron" hidden>
       <h3>Boeien in je kist</h3>
       <div class="card stack">
-        <div class="sub">Firmware 6.4.0 heeft haar eigen lijst. De app leest ze uit het menu van de kist en kiest voor jou.</div>
+        <div class="sub">De kist heeft haar eigen lijst. De app leest ze uit het menu van de kist en kiest voor jou.</div>
         <div class="btns"><button class="btn primary" id="rbRead" type="button">Lees de lijst uit de kist</button></div>
         <div class="list" id="rbList"></div>
       </div>
@@ -283,7 +293,7 @@
       <div class="card stack">
         <div class="btns"><button class="btn" id="rpRead" type="button">Lees de vaste zeeën</button><button class="btn" id="rpLast" type="button">Speel de laatst bewaarde zee</button></div>
         <div class="list" id="rpList"></div>
-        <div class="note">Afspelen uit het geheugen zet de wifi van de kist uit (zo werkt firmware 6.4.0).</div>
+        <div class="note">Afspelen uit het geheugen zet de wifi van de kist uit (zo werkt de firmware).</div>
       </div>
       <h3>Wat de app later zelf doorstuurt</h3>
     </div>
@@ -313,7 +323,7 @@
     <p class="lead">Dit staat in de kist zelf. Je speelt het af met de draaiknop, ook zonder telefoon, zonder wifi en zonder Bluetooth.</p>
     <div class="card" id="realMem" hidden>
       <div class="stack">
-        <div><b>Uit het menu van je kist</b><div class="sub">Firmware 6.4.0: de app leest de opnames uit het menu “Replay” en bedient het voor jou.</div></div>
+        <div><b>Uit het menu van je kist</b><div class="sub">De app leest de opnames uit het menu “Replay” en bedient het voor jou.</div></div>
         <div class="btns"><button class="btn primary" id="rmRead" type="button">Lees de opnames uit de kist</button><button class="btn" id="rmHist" type="button">Speel het logboek versneld</button></div>
       </div>
     </div>
@@ -456,7 +466,7 @@
       <h3>Firmware</h3>
       <div class="card"><dl class="kv"><dt>Nu op de kist</dt><dd id="uCur">6.4-demo</dd><dt>Plaats voor een update</dt><dd>6,5 MB</dd></dl></div>
       <div id="wifiUpd" hidden>
-        <h3>Update via wifi (firmware 6.4.0)</h3>
+        <h3>Update via wifi</h3>
         <div class="card stack">
           <div class="sub">Zo werkt het vandaag: de kist parkeert, start haar wifi en wacht op het bestand. De app zet de kist in die stand en toont het adres dat ze meldt. Het bestand zelf stuur je dan met de browser van je telefoon of laptop.</div>
           <button class="btn primary" id="wuStart" type="button">Zet de kist in de update-stand</button>

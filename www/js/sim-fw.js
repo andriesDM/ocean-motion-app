@@ -1,4 +1,4 @@
-/* Ocean Motion – Demo-kist: bootst de schermen en het knopgedrag van firmware 6.4.0 na.
+/* Ocean Motion – Demo-kist: bootst de schermen en het knopgedrag van firmware 6.4.4 na.
    Geschreven naast main.cpp / ui.cpp / ble.cpp: zelfde functies, zelfde teksten, zelfde volgorde, zelfde wachttijden.
    Niet uit de broncode bekend en dus VERZONNEN voor de demo: de namen van de boeien en vaste zeeën (config.h),
    de standaard rusthoogte, de update-adressen en hoe lang een beweging duurt (motion.cpp).
@@ -18,7 +18,7 @@
     this.onNotify = opts.onNotify || function () {};
     this.speed = opts.speed || 1;                 /* 1 = echte tijd; 4 = vier keer sneller */
     this.scenario = opts.scenario || "normal";    /* normal | first | powerloss */
-    this.version = "6.4.0";
+    this.version = "6.4.4";
     this.S = { buoy: 0, brightness: 70, restZ: 60, heading: 0, dirSign: [1, 1, 1, 1, 1, 1, 1, 1], calibrated: true, gain: 1.0,
                online: false, replaySpr: 1800, tightenEveryStart: false };
     /* lieren: factor = werkelijke weg per gevraagde mm; wired = -1 als de motor verkeerd om draait bij "in" */
@@ -30,7 +30,7 @@
     if (opts.S) Object.assign(this.S, opts.S);
     this.recordings = ["Westhinder 14-11", "Westhinder 02-12 24h"];
     this.replayName = ""; this.sea = { hs: BUOY_SEA[0][0], tp: BUOY_SEA[0][1] };
-    this.parked = false; this.seaEnabled = false; this.motionSubs = []; this.eventSubs = [];
+    this.parked = false; this.seaEnabled = false; this.userPaused = true; this.motionSubs = []; this.eventSubs = [];
     this.enc = 0; this.encLast = 0; this.shortEvt = false; this.longEvt = false;
     this.dead = true; this.connected = false; this.resend = false; this.last = ""; this.mirrorLast = null;
     this.external = opts.external || null;         /* {sea(): {name,hs,tp}|null} – de volledige demo-kist kan de zee opleggen */
@@ -82,7 +82,7 @@
   P.status = function () {
     const ext = this.external && this.external.sea && this.external.sea();
     const name = ext ? ext.name : (this.replayName || BUOYS[this.S.buoy]), sea = ext || this.sea;
-    this.mirror("PLAYING: " + name + "\nwave " + fmt(sea.hs, 1) + " m, period " + fmt(sea.tp, 0) + " s");
+    this.mirror("PLAYING: " + name + "\nwave " + fmt(sea.hs, 1) + " m, period " + fmt(sea.tp, 0) + " s" + (this.userPaused ? "\nPAUSED - press = play" : ""));
   };
   P.menu = function (title, items, sel) { let m = "MENU: " + title; items.forEach((it, i) => { m += "\n" + (i === sel ? "  --> " : "      ") + it; }); this.mirror(m); };
   P.valueEdit = function (title, value, hint) { this.mirror("SET: " + title + "\n  " + value + "\n" + hint); };
@@ -186,7 +186,69 @@
     this.message("Almost there", "take the block away", "then press");
     await this.waitPress();
     await this.delay(800);
-    this.parked = false; this.seaEnabled = true;
+    this.parked = false; this.userPaused = true; this.seaEnabled = false;     /* 6.4.4: wacht in rust op play */
+  };
+  /* 6.4.4: één lier met de hand winden (main.cpp winchByHand) */
+  P.flushKnob = async function () { await this.delay(50); this.takePress(); this.takeLongPress(); this.takeDelta(); };
+  P.zeroOnBlock = function () { this.winch.forEach(w => { w.out = 0; }); this.emit({ type: "tightened", slack: this.winch.map(() => false) }); };
+  P.winchByHand = async function () {
+    const S = this.S, STEPS = [5, 25, 100, 0]; this.seaEnabled = false; await this.delay(30);
+    let w = 0;
+    const selScr = () => this.message("Winch " + (w + 1) + "  dir " + (S.dirSign[w] > 0 ? "+" : "-"), LINE_NAME[w], "press=take  1 s=done");
+    const stepTxt = si => STEPS[si] ? "step " + STEPS[si] + " mm" : "keeps winding";
+    for (;;) {
+      let done = false;
+      await this.flushKnob(); selScr();
+      for (;;) {
+        const d = this.takeDelta();
+        if (d) { w = ((w + (d > 0 ? 1 : -1)) % 8 + 8) % 8; selScr(); }
+        if (this.takeLongPress()) { this.takePress(); done = true; break; }
+        if (this.takePress()) break;
+        await this.tick();
+      }
+      if (done) {
+        if (await this.askYesNo("Tighten lines", "wind all 8 in now?")) {
+          this.message("Tighten lines", "slide the block", "under the buoy, press"); await this.flushKnob(); await this.waitPress();
+          await this.tightenAll(); await this.liftOffBlock(); return;
+        }
+        if (await this.askYesNo("Taut on block?", "use this as zero")) { this.zeroOnBlock(); await this.liftOffBlock(); return; }
+        continue;
+      }
+      let si = 0, back = false;
+      await this.flushKnob(); this.message(LINE_NAME[w], stepTxt(si), "turn=change  press=ok");
+      for (;;) {
+        const d = this.takeDelta();
+        if (d) { si = ((si + (d > 0 ? 1 : -1)) % 4 + 4) % 4; this.message(LINE_NAME[w], stepTxt(si), "turn=change  press=ok"); }
+        if (this.takeLongPress()) { this.takePress(); back = true; break; }
+        if (this.takePress()) break;
+        await this.tick();
+      }
+      if (back) continue;
+      const stepMm = STEPS[si]; let total = 0;
+      const jogScr = () => this.message(LINE_NAME[w], "left=in  right=out", "moved " + (total >= 0 ? "+" : "") + total + " mm");
+      await this.flushKnob(); jogScr();
+      for (;;) {
+        let d = this.takeDelta();
+        if (d) {
+          d = d > 0 ? 1 : -1;
+          if (stepMm) { await this.jog(w, stepMm * d, stepMm > 5 ? 20 : 10); total += stepMm * d; }
+          else {
+            this.message(LINE_NAME[w], d < 0 ? "winding IN ..." : "paying OUT ...", "any tap = stop");
+            let mm = 0;
+            while (mm < 2500) { if (this.takeDelta() || this.takePress() || this.takeLongPress()) break; this.moveWinch(w, 2.5 * d, 25); mm += 2.5; await this.delay(100); }
+            await this.delay(100); this.takePress(); this.takeLongPress();
+            total += Math.round(mm) * d;
+          }
+          this.takeDelta(); jogScr();
+        }
+        if (this.takeLongPress()) { this.takePress(); break; }
+        if (this.takePress()) {
+          if (await this.askYesNo("Flip direction", "of this winch?")) { S.dirSign[w] = -S.dirSign[w]; this.emit({ type: "directions", dirSign: S.dirSign.slice() }); }
+          await this.flushKnob(); jogScr();
+        }
+        await this.tick();
+      }
+    }
   };
   P.serviceMode = async function () {
     this.seaEnabled = false; await this.delay(50);
@@ -264,22 +326,26 @@
                 this.message("Slack lines", "30 mm paid out", "press when done"); await this.waitPress();
                 await this.tightenAll(); await this.liftOffBlock(); break;
         case 7: this.message("Motor directions", "press = start", "hold 1 s = back"); if (!(await this.waitPressOrBack())) break;
-                await this.learnDirections(); await this.tightenAll(); await this.liftOffBlock(); break;
-        case 8: await this.serviceMode(); break;
-        case 9: this.message("Wi-Fi", "forgotten", "restarting..."); await this.delay(1500); throw { restart: true };
-        case 10: this.message("Online", "connecting...", ""); await this.delay(3000); this.message("No Wi-Fi", "staying offline", ""); await this.delay(1500); break;
-        case 11: await this.replayMenu(); break;
-        case 12: await this.replaySpeedMenu(); break;
-        case 13: await this.saveThisSea(false); break;
-        case 14: await this.saveThisSea(true); break;
-        case 15: await this.deleteRecording(); break;
-        case 16: S.tightenEveryStart = await this.askYesNo("Tighten at start", S.tightenEveryStart ? "is ON. Keep it on?" : "is OFF. Turn it on?"); break;
-        case 17: await this.parkNow("switch off now,", "or press to go on"); await this.waitPress(); break;
-        case 18: await this.updateFirmware(); break;
+                await this.learnDirections();
+                if (await this.askYesNo("Tighten lines", "now?")) { await this.tightenAll(); await this.liftOffBlock(); }   /* 6.4.4: spannen is een keuze */
+                break;
+        case 8: await this.winchByHand(); break;
+        case 9: await this.serviceMode(); break;
+        case 10: this.message("Wi-Fi", "forgotten", "restarting..."); await this.delay(1500); throw { restart: true };
+        case 11: this.message("Online", "connecting...", ""); await this.delay(3000); this.message("No Wi-Fi", "staying offline", ""); await this.delay(1500); break;
+        case 12: await this.replayMenu(); break;
+        case 13: await this.replaySpeedMenu(); break;
+        case 14: await this.saveThisSea(false); break;
+        case 15: await this.saveThisSea(true); break;
+        case 16: await this.deleteRecording(); break;
+        case 17: S.tightenEveryStart = await this.askYesNo("Tighten at start", S.tightenEveryStart ? "is ON. Keep it on?" : "is OFF. Turn it on?"); break;
+        case 18: await this.parkNow("switch off now,", "or press to go on"); await this.waitPress(); break;
+        case 19: await this.updateFirmware(); break;
       }
       this.emit({ type: "settings", S: Object.assign({}, S) });
     }
-    this.parked = false; this.seaEnabled = true;
+    this.parked = false; this.seaEnabled = !this.userPaused;      /* 6.4.4: zoals het was vóór het menu */
+    await this.flushKnob();
   };
 
   /* ---------- setup() en loop() ---------- */
@@ -298,8 +364,10 @@
           this.message("Tighten lines", "slide the block", "under the buoy, press"); await this.waitPress();
           await this.tightenAll(); await this.liftOffBlock();
         }
-        this.seaEnabled = true;
+        this.userPaused = true; this.seaEnabled = false;          /* 6.4.4: start in pauze, korte druk = play */
+        await this.flushKnob();
         for (;;) {
+          if (this.takePress()) { this.userPaused = !this.userPaused; this.parked = false; this.seaEnabled = !this.userPaused; this.emit({ type: "play", paused: this.userPaused }); }
           if (this.takeLongPress()) { await this.settingsMenu(); continue; }
           if (this.takeDelta() !== 0) { await this.chooseBuoy(); }
           this.status();

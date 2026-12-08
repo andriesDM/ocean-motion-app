@@ -15,7 +15,7 @@
     switch (s.kind) {
       case "empty": d.classList.add("off"); add("l", Link.state === "connecting" ? "Verbinden…" : "Nog geen scherm ontvangen"); break;
       case "splash": add("t", "OCEAN MOTION"); add("dim", s.version); break;
-      case "playing": add("t", s.buoy); add("big", s.hs == null ? "–" : s.hs.toFixed(1) + " m"); add("l", s.tp == null ? "" : "Tp " + s.tp.toFixed(0) + " s"); add("dim", "PLAYING"); break;
+      case "playing": add("t", s.buoy); add("big", s.hs == null ? "–" : s.hs.toFixed(1) + " m"); add("l", s.tp == null ? "" : "Tp " + s.tp.toFixed(0) + " s"); add("dim", s.paused ? "PAUSED  press = play" : "PLAYING"); break;
       case "menu": {
         add("t", s.title); const n = s.items.length; let first = Math.max(0, s.sel - 2); if (first > n - 5) first = n > 5 ? n - 5 : 0;
         for (let i = first; i < Math.min(n, first + 5); i++) add("mi" + (i === s.sel ? " sel" : ""), s.items[i]);

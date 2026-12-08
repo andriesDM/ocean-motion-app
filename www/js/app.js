@@ -45,6 +45,12 @@ function show(t){if(!TABS.includes(t))t="bedien";TABS.forEach(x=>{$("v-"+x).hidd
 function go(t){if(location.hash.slice(1)!==t)location.hash=t;show(t)}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>go(b.dataset.tab)));
 window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+/* ---------- Scherm van de telefoon wakker houden onder Bedienen en Afstellen (als het toestel dat toelaat) ---------- */
+let wakeLock=null;
+async function keepAwake(){const want=(curTab==="bedien"||curTab==="afstel")&&OM.Link.state==="connected"&&document.visibilityState==="visible";
+  try{if(want&&!wakeLock&&navigator.wakeLock){wakeLock=await navigator.wakeLock.request("screen");wakeLock.addEventListener("release",()=>{wakeLock=null})}
+      else if(!want&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){wakeLock=null}}
+window.addEventListener("hashchange",()=>setTimeout(keepAwake,0));document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTimeout(keepAwake,0)));document.addEventListener("visibilitychange",keepAwake);OM.Link.onState(keepAwake);
 function kistShow(k){kistSub=k;document.querySelectorAll("#kistSeg button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.k===k)));["onderhoud","service","updates"].forEach(q=>{$("k-"+q).hidden=q!==kistSub})}
 document.querySelectorAll("#kistSeg button").forEach(b=>b.onclick=()=>kistShow(b.dataset.k));
 
@@ -59,7 +65,7 @@ function render(s){
   $("connDot").className="dot "+(L.state==="connecting"?"d-wait":R?"d-on":"d-demo");
   $("connTxt").textContent=L.state==="connecting"?"Zoeken…":R?(L.deviceName||"Kist verbonden"):"Demo-kist";
   $("modeStrip").className="strip "+(R?"s-real":"s-demo");
-  $("modeStrip").textContent=R?"Verbonden met je echte kist. Firmware 6.4.0: de app werkt via de knop op afstand. Niet getest op de echte kist.":"Demo-kist: alles hier is een voorbeeld. Er gaat niets naar je echte kist.";
+  $("modeStrip").textContent=R?"Verbonden met je echte kist"+(s.fw?" (firmware "+s.fw+")":"")+". De app werkt via de knop op afstand. Lieren en play/pauze vragen firmware 6.4.4. Niet getest op de echte kist: lieren en play/pauze.":"Demo-kist: alles hier is een voorbeeld. Er gaat niets naar je echte kist.";
   $("demoNote").textContent=R?"Wat grijs is met “nog niet in de kist”, vraagt nieuwe firmware (protocol v2). De rest gaat via de knop op afstand: de app draait zelf door het menu van de kist.":"Je kijkt naar de demo-kist. Alle waarden zijn voorbeelden, geen metingen. Je kan alles uitproberen. Verbind bovenaan met je echte kist.";
   /* Zee */
   $("buoyName").textContent=s.label||(R?"Je kist":"–");
@@ -67,12 +73,12 @@ function render(s){
   p.className="pill "+(hot?"hot":s.state==="live"?"live":s.state==="paused"||s.state==="menu"||s.state==="busy"?"pause":"");
   p.textContent=hot?"te warm":s.state==="paused"?"gepauzeerd":s.state==="sleep"?"slaapt":s.state==="parked"?"geparkeerd":s.state==="menu"?"menu open, de boei wacht":s.state==="busy"?"bezig, kijk onder Bedienen":s.state==="unknown"?"nog geen bericht":R?"speelt":(s.mode==="live"?"voorbeeld · live":s.mode==="lib"?"voorbeeld · uit het geheugen":s.mode==="preset"?"vaste zee":s.mode==="mood"?"sfeer":"voorbeeld · opname");
   $("zeeLead").textContent=s.state==="sleep"?"Je boei slaapt. Draai aan de knop om haar te wekken.":s.state==="parked"?"Je boei hangt stil op haar rusthoogte.":s.state==="paused"?"Je boei wacht even, de lijnen blijven gespannen.":s.state==="menu"?"Het menu van de kist staat open. De boei wacht tot het dicht is.":s.state==="busy"?"De kist is ergens mee bezig.":s.state==="unknown"?"De kist heeft nog niets gestuurd.":R?"Deze zee meldt je kist op haar scherm.":s.mode==="live"?"Je boei beweegt mee met deze zee.":s.mode==="preset"?"Je boei speelt een vaste zee.":s.mode==="mood"?"Je boei speelt een sfeer. Dit is geen meting.":"Je boei speelt een zee uit haar geheugen.";
-  $("srcLine").textContent=R?"Naam, golfhoogte en periode komen van het scherm van de kist. Richting, ouderdom en bron stuurt firmware 6.4.0 nog niet door.":s.mode==="live"?("voorbeeld: meting van "+Math.round(s.age)+" min geleden, "+DATA_TXT[s.data]):s.mode==="lib"?("een lus van ongeveer 30 minuten"+(s.auto?", daarna zacht naar de volgende boei":"")):s.mode==="preset"?"geen meting, altijd dezelfde zee":s.mode==="mood"?"sfeer: een verzonnen zee die langzaam verandert en de hele ruimte tussen de palen gebruikt":(s.speed==1?"in echte tijd":s.speed+" × sneller");
+  $("srcLine").textContent=R?"Naam, golfhoogte en periode komen van het scherm van de kist. Richting, ouderdom en bron stuurt de firmware nog niet door.":s.mode==="live"?("voorbeeld: meting van "+Math.round(s.age)+" min geleden, "+DATA_TXT[s.data]):s.mode==="lib"?("een lus van ongeveer 30 minuten"+(s.auto?", daarna zacht naar de volgende boei":"")):s.mode==="preset"?"geen meting, altijd dezelfde zee":s.mode==="mood"?"sfeer: een verzonnen zee die langzaam verandert en de hele ruimte tussen de palen gebruikt":(s.speed==1?"in echte tijd":s.speed+" × sneller");
   $("fHs").textContent=nl(s.hs);$("fTp").textContent=nl(s.tp,R?0:1);$("fDir").textContent=s.dir==null?"–":Math.round(s.dir)+"°";$("dirArrow").style.visibility=s.dir==null?"hidden":"visible";$("dirArrow").style.transform="rotate("+((s.dir||0)+180)+"deg)";tint();
   {const has=s.tp!=null,Lw=has?9.81*s.tp*s.tp/(2*Math.PI):null,c=has?Lw/s.tp*3.6:null;$("fLen").textContent=has?Math.round(Lw)+" m":"–";$("fSpd").textContent=has?Math.round(c)+" km/u":"–";
    $("mSea").textContent=s.label||"–";$("mHsTp").textContent=nl(s.hs)+" m · "+nl(s.tp)+" s";$("mLen").textContent=has?Math.round(Lw)+" m · "+Math.round(c)+" km/u":"–";
    const e=effScale(s,s.hs||1),known=s.set.scale!=null;
-   $("mScale").textContent=known?"1 m zee = "+nl(e,0)+" mm"+(s.autoScale||s.mode==="mood"?" (vanzelf)":""):"– (firmware 6.4.0 meldt dit niet)";$("mScaleS").textContent=known?"1 m zee = "+nl(e*.4,0)+" mm":"–";$("mLimH").textContent=s.set.heave==null?"–":s.set.heave+" mm";
+   $("mScale").textContent=known?"1 m zee = "+nl(e,0)+" mm"+(s.autoScale||s.mode==="mood"?" (vanzelf)":""):"– (de firmware meldt dit niet)";$("mScaleS").textContent=known?"1 m zee = "+nl(e*.4,0)+" mm":"–";$("mLimH").textContent=s.set.heave==null?"–":s.set.heave+" mm";
    $("scaleTxt").textContent="1 m zee = "+nl(e,0)+" mm";if(known)$("scaleR").value=s.set.scale;$("scaleR").disabled=!!(s.autoScale||s.mode==="mood");$("scaleAuto").checked=!!s.autoScale;
    document.querySelectorAll("[data-sc]").forEach(b=>{b.setAttribute("aria-pressed",String(!(s.autoScale||s.mode==="mood")&&+b.dataset.sc===s.set.scale));b.disabled=!!(s.autoScale||s.mode==="mood")});
    document.querySelectorAll("[data-mood]").forEach(b=>b.setAttribute("aria-pressed",String(s.mode==="mood"&&+b.dataset.mood===s.mood)));
@@ -82,7 +88,7 @@ function render(s){
    $("mqNote").textContent=R?"Dit is een tekening: de app rekent de beweging zelf uit de golfhoogte en periode die de kist meldt. De echte stand van je boei stuurt de kist nog niet door.":"Een tekening op de demo-kist: berekend, niet gemeten."}
   /* knoppen op Zee */
   {const w=$("playWrap"),b=$("playBtn");
-   if(R){const stopped=s.state==="parked"||s.state==="menu";w.dataset.need=stopped?"play":"pause";b.textContent=stopped?"Laat weer spelen":"Even pauzeren"}
+   if(R){const stopped=s.state==="parked"||s.state==="menu"||s.state==="paused";w.dataset.need=stopped?"play":"pause";b.textContent=stopped?"Laat weer spelen":"Even pauzeren"}
    else{w.dataset.need="pause";b.textContent=s.state==="live"?"Even pauzeren":(s.state==="parked"?"Weer starten":s.state==="sleep"?"Wakker maken":"Verder spelen")}}
   $("parkBtn").disabled=s.state==="parked";$("sleepBtn").disabled=s.state==="sleep"||s.state==="parked";
   /* Kist */
@@ -90,7 +96,7 @@ function render(s){
   setIf($("sleepTimer"),s.sleep.timer);$("sleepNight").checked=!!s.sleep.night;setIf($("sleepFrom"),s.sleep.from);setIf($("sleepTo"),s.sleep.to);
   const tTxt=s.temp==null?"–":nl(s.temp)+" °C",fTxt=onoff(s.fan),uTxt=s.up==null?"–":Math.floor(s.up/60)+" u "+String(Math.floor(s.up%60)).padStart(2,"0")+" min";
   $("kTemp").textContent=tTxt;$("kFan").textContent=fTxt;$("kUp").textContent=uTxt;$("tTemp").textContent=tTxt;$("tFan").textContent=fTxt;$("tUp").textContent=uTxt;
-  $("tTempNote").textContent=R?"Firmware 6.4.0 stuurt warmte en ventilator nog niet door. Alleen als het te warm wordt (boven 45 °C) zie je dat op het scherm onder Bedienen.":"Voorbeeldwaarden van de demo-kist.";
+  $("tTempNote").textContent=R?"De firmware stuurt warmte en ventilator nog niet door. Alleen als het te warm wordt (boven 45 °C) zie je dat op het scherm onder Bedienen.":"Voorbeeldwaarden van de demo-kist.";
   $("kWifi").textContent=onoff(s.wifi);$("uCur").textContent=s.fw||(R?"onbekend (de kist meldt haar versie alleen bij het opstarten)":"–");
   document.querySelectorAll("#dataSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===s.data)));$("dataNote").textContent=s.data?DATA_NOTE[s.data]:"";
   document.querySelectorAll("#fanSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===s.fanMode)));setIf($("fanOn"),s.fanOn);setIf($("fanOff"),s.fanOff);
@@ -102,15 +108,20 @@ function render(s){
   for(const k in SAVE)for(const q in SAVE[k]){const el=$(SAVE[k][q]);if(document.activeElement!==el)el.value=s.set[q]==null?"":s.set[q]}
   $("dgRssi").textContent=s.rssi==null?"–":s.rssi+" dBm";$("dgHeap").textContent=s.heap==null?"–":s.heap+" kB";$("dgReset").textContent=s.reset||"–";
   $("dgClock").textContent=s.clock==null?"–":new Date(s.clock*1000).toLocaleTimeString("nl-BE",{hour:"2-digit",minute:"2-digit"})+" (gezet door de app)";
-  $("dgNote").textContent=R?"Firmware 6.4.0 stuurt geen diagnose door. Wat de app zelf meet over de verbinding, staat onder Afstellen → Tests.":"Voorbeeldwaarden van de demo-kist.";
+  $("dgNote").textContent=R?"De firmware stuurt geen diagnose door. Wat de app zelf meet over de verbinding, staat onder Afstellen → Tests.":"Voorbeeldwaarden van de demo-kist.";
   $("realBron").hidden=!R;$("realMem").hidden=!R;$("wifiUpd").hidden=!R;
   if(R)realLists(s);
+  {const p=$("ppBtn"),on=OM.Link.state==="connected",can=s.state==="live"||s.state==="paused"||(!R&&(s.state==="parked"||s.state==="sleep"));
+   p.hidden=!on;p.disabled=!can||!!s.busy;p.textContent=s.state==="live"?"Pauze":"Play";p.classList.toggle("on",s.state!=="live"&&can);
+   p.setAttribute("aria-label",s.state==="live"?"De boei speelt. Tik om te pauzeren.":can?"De boei wacht. Tik om te laten spelen.":"Play en pauze kunnen nu niet: de kist is ergens mee bezig.")}
   memRender(s);applyNeeds();
 }
 Box.on(render);OM.Link.onState(()=>render(Box.st));
 
 /* ---------- Zee ---------- */
-$("playBtn").onclick=()=>{const s=sim.st;if(s.real)return ask(Box.play(),"Je boei speelt weer");send({cmd:s.state==="live"?"pause":s.state==="sleep"?"wake":"play"})};
+$("playBtn").onclick=()=>{const s=Box.st;if(s.real)return s.state==="live"?ask(Box.pause(),"De boei wacht"):ask(Box.play(),"Je boei speelt weer");send({cmd:s.state==="live"?"pause":s.state==="sleep"?"wake":"play"})};
+/* play / pauze bovenaan, op elk scherm */
+$("ppBtn").onclick=()=>{const s=Box.st;if(s.state==="live")ask(Box.pause(),"De boei wacht");else ask(s.state==="sleep"&&!s.real?Box.wake():Box.play(),"Je boei speelt")};
 $("parkBtn").onclick=()=>{$("parkConfirm").hidden=false};
 $("sleepBtn").onclick=()=>send({cmd:"sleep"},"Slaap zacht. De boei komt tot rust.");
 $("parkNo").onclick=()=>{$("parkConfirm").hidden=true};

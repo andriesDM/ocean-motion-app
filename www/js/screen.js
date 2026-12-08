@@ -1,6 +1,6 @@
 /* Ocean Motion – wat de kist op haar ronde scherm toont, als tekst (protocol v1).
    Dit bestand leest die tekst (parse) en vertaalt ze naar het Nederlands (nl).
-   De Engelse teksten komen letterlijk uit firmware 6.4.0 (main.cpp, ui.cpp). */
+   De Engelse teksten komen letterlijk uit firmware 6.4.4 (main.cpp, ui.cpp). */
 (function (OM) {
   "use strict";
 
@@ -9,7 +9,7 @@
   const LINE_NL = ["toplijn rechtsachter", "toplijn linksachter", "toplijn linksvoor", "toplijn rechtsvoor",
                    "deklijn rechtsachter", "deklijn linksachter", "deklijn linksvoor", "deklijn rechtsvoor"];
   const MAIN_MENU = ["Choose buoy", "Rest height", "Motion gain", "Brightness", "Display faces",
-                     "Tighten lines", "Slack lines", "Motor directions", "Service (open box)", "Forget Wi-Fi",
+                     "Tighten lines", "Slack lines", "Motor directions", "Winch by hand", "Service (open box)", "Forget Wi-Fi",
                      "Online / Offline", "Replay", "Replay speed", "Save this sea", "Save last 24 h",
                      "Delete recording", "Tighten at start", "Park & switch off", "Update firmware", "Back"];
 
@@ -22,6 +22,7 @@
     "Choose buoy": "Boei kiezen", "Rest height": "Rusthoogte", "Motion gain": "Sterkte van de beweging",
     "Brightness": "Helderheid van het scherm", "Display faces": "Richting waarin het scherm kijkt",
     "Tighten lines": "Lijnen spannen", "Slack lines": "Lijnen wat vieren", "Motor directions": "Draairichting van de motoren",
+    "Winch by hand": "Eén lier met de hand winden", "Flip direction": "Richting omkeren", "Taut on block?": "Strak op het blok?",
     "Service (open box)": "Service (kist openen)", "Forget Wi-Fi": "Wifi vergeten", "Online / Offline": "Online / offline",
     "Replay speed": "Afspeelsnelheid", "Save this sea": "Bewaar deze zee", "Save last 24 h": "Bewaar de laatste 24 uur",
     "Delete recording": "Opname wissen", "Tighten at start": "Spannen bij elke start", "Park & switch off": "Parkeren en uitzetten",
@@ -73,7 +74,10 @@
   const YESNO = {
     "Power was lost": "De stroom viel weg terwijl de boei bewoog. De lijnen opnieuw spannen?",
     "Update firmware": "Firmware bijwerken. De boei parkeert eerst. Doorgaan?",
-    "Tighten at start": null /* hangt af van regel 1 */
+    "Tighten at start": null, /* hangt af van regel 1 */
+    "Flip direction": "De richting van deze lier omkeren en bewaren in de kist?",
+    "Taut on block?": "Staat de boei op het blokje en zijn alle 8 lijnen strak? Dan neemt de kist deze stand als nulpunt, zonder te winden.",
+    "Tighten lines": null /* hangt af van regel 1 */
   };
 
   function tr(s) { return Object.prototype.hasOwnProperty.call(T, s) ? T[s] : null; }
@@ -89,7 +93,9 @@
     if ((m = /^PLAYING: (.*)$/.exec(lines[0]))) {
       s.kind = "playing"; s.buoy = m[1];
       const w = /^wave (-?[\d.]+) m, period (-?[\d.]+) s$/.exec(lines[1] || "");
-      s.hs = w ? parseFloat(w[1]) : null; s.tp = w ? parseFloat(w[2]) : null; return s;
+      s.hs = w ? parseFloat(w[1]) : null; s.tp = w ? parseFloat(w[2]) : null;
+      s.paused = /^PAUSED/.test(lines[2] || "");      /* firmware 6.4.4: de zee wacht op een korte druk */
+      return s;
     }
     if ((m = /^MENU: (.*)$/.exec(lines[0]))) {
       s.kind = "menu"; s.title = m[1]; s.items = []; s.sel = -1;
@@ -112,6 +118,14 @@
       s.kind = "dirq"; s.lineName = lines[0]; s.lineIndex = LINE_NAME.indexOf(lines[0]); s.yes = /> YES </.test(l1); return s;
     }
     if ((m = /^Line (\d+)$/.exec(lines[0])) && l2 === "watch it now") { s.kind = "dirwatch"; s.n = +m[1]; s.lineName = l1; s.lineIndex = LINE_NAME.indexOf(l1); return s; }
+    /* firmware 6.4.4, "Winch by hand": lier kiezen, stap kiezen, bewegen, blijven winden */
+    if ((m = /^Winch (\d)  dir ([+-])$/.exec(lines[0]))) { s.kind = "winchsel"; s.n = +m[1]; s.lineIndex = s.n - 1; s.sign = m[2] === "-" ? -1 : 1; s.lineName = l1; return s; }
+    if (LINE_NAME.indexOf(lines[0]) >= 0) {
+      const li = LINE_NAME.indexOf(lines[0]);
+      if (l2 === "turn=change  press=ok") { s.kind = "winchstep"; s.lineIndex = li; s.lineName = lines[0]; const q = /^step (\d+) mm$/.exec(l1); s.step = q ? +q[1] : 0; return s; }
+      if (l1 === "left=in  right=out") { s.kind = "winchjog"; s.lineIndex = li; s.lineName = lines[0]; const q = /^moved ([+-]?\d+) mm$/.exec(l2); s.moved = q ? +q[1] : 0; return s; }
+      if (l2 === "any tap = stop") { s.kind = "winchrun"; s.lineIndex = li; s.lineName = lines[0]; s.dir = /IN/.test(l1) ? "in" : "out"; return s; }
+    }
     if (/> YES <\s+no/.test(l2) || /yes\s+> NO </.test(l2)) { s.kind = "yesno"; s.title = lines[0]; s.line1 = l1; s.yes = /> YES </.test(l2); return s; }
     s.kind = "message"; s.title = lines[0]; s.line1 = l1; s.line2 = l2;
     for (const k of MSG) { if (k.t === s.title && (!k.l1 || l1.startsWith(k.l1))) { s.id = k.id; break; } }
@@ -126,8 +140,16 @@
       case "empty": o.title = "Nog niets ontvangen"; o.text = "De kist heeft nog geen scherm gestuurd."; break;
       case "splash": o.title = "Startscherm"; o.text = "De kist start op. Firmware " + s.version + "."; break;
       case "playing":
-        o.title = "De boei speelt"; o.text = s.buoy + (s.hs != null ? ": golven van " + String(s.hs).replace(".", ",") + " m, periode " + String(s.tp).replace(".", ",") + " s." : ".");
-        o.knob = { L: "boeienlijst openen", R: "boeienlijst openen", H: "menu openen (de boei wacht dan)" }; break;
+        o.title = s.paused ? "De boei wacht (pauze)" : "De boei speelt"; o.text = s.buoy + (s.hs != null ? ": golven van " + String(s.hs).replace(".", ",") + " m, periode " + String(s.tp).replace(".", ",") + " s." : ".") + (s.paused ? " Ze hangt stil tot je op play tikt." : "");
+        o.knob = { L: "boeienlijst openen", R: "boeienlijst openen", P: s.paused ? "play: de zee starten" : "pauze: de boei blijft staan", H: "menu openen (de boei wacht dan)" }; break;
+      case "winchsel": o.title = "Lier " + s.n + ": " + (tr(s.lineName) || s.lineName); o.text = "Kies de lier die je met de hand wil winden. In de kist staat ze nu " + (s.sign < 0 ? "omgekeerd" : "op de gewone richting") + ".";
+        o.knob = { L: "vorige lier", R: "volgende lier", P: "deze lier nemen", H: "klaar (de kist vraagt dan om te spannen)" }; break;
+      case "winchstep": o.title = (tr(s.lineName) || s.lineName); o.text = "Hoeveel lijn per tik: " + (s.step ? s.step + " mm" : "blijven winden tot je opnieuw tikt") + ".";
+        o.knob = { L: "andere stap", R: "andere stap", P: "deze stap nemen", H: "terug naar de keuze van de lier" }; break;
+      case "winchjog": o.title = (tr(s.lineName) || s.lineName); o.text = "Links = inhalen (korter), rechts = vieren (langer). Tot nu bewogen: " + (s.moved > 0 ? "+" : "") + s.moved + " mm volgens de kist.";
+        o.knob = { L: "inhalen (korter)", R: "vieren (langer)", P: "richting van deze lier omkeren (ze vraagt het eerst)", H: "andere lier" }; break;
+      case "winchrun": o.title = (tr(s.lineName) || s.lineName); o.text = "De lier blijft " + (s.dir === "in" ? "opwinden" : "vieren") + ". Eén tik op om het even welke knop stopt haar.";
+        o.knob = { L: "stop", R: "stop", P: "stop", H: "stop" }; break;
       case "menu":
         o.title = "Menu: " + (tr(s.title) || s.title);
         o.text = s.sel >= 0 ? "Gekozen regel: " + (tr(s.items[s.sel]) || s.items[s.sel]) + " (" + (s.sel + 1) + " van " + s.items.length + ")." : "";
@@ -146,6 +168,7 @@
       case "yesno": {
         let q = YESNO[s.title];
         if (s.title === "Tighten at start") q = /^is ON/.test(s.line1) ? "Spannen bij elke start staat AAN. Aan laten?" : "Spannen bij elke start staat UIT. Aanzetten?";
+        if (s.title === "Tighten lines") q = /^wind all 8/.test(s.line1) ? "Je stopt met winden met de hand. Alle 8 lijnen nu opwinden en spannen op het blokje?" : "De richtingstest is klaar. Nu meteen alle lijnen spannen op het blokje?";
         o.title = tr(s.title) || s.title; o.text = (q || s.title + " – " + s.line1) + " Nu staat " + (s.yes ? "JA" : "NEE") + " gekozen.";
         o.knob = { L: "JA kiezen", R: "NEE kiezen", P: "bevestigen" }; break; }
       case "message": {

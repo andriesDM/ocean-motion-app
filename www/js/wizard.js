@@ -148,7 +148,7 @@
     switch (s.kind === "message" ? s.id : s.kind) {
       case "first_start": case "dir_intro":
         T(s.id === "first_start" ? "Eerste start" : "Richtingen leren");
-        Pp("De kist laat lijn per lijn één motor even draaien (15 mm). Jij kijkt of die lijn korter wordt. Daarna spant ze meteen alle lijnen.");
+        Pp("De kist laat lijn per lijn één motor even draaien (15 mm). Jij kijkt of die lijn korter wordt. Daarna vraagt ze of je meteen wil spannen; dat mag, het moet niet.");
         { const u = el("ul", "todo"); ["Schuif het blokje in het midden onder de boei en zet de boei in de cup.", "Hou je ogen bij de lijn die de app aanwijst.", "Twijfel je? Tik op “Nog eens tonen”."].forEach(x => u.append(el("li", "", x))); card.append(u); }
         { const r = el("div", "btns"); r.append(btn(s.id === "first_start" ? "Begin" : "Start de test", "primary", () => press("P"))); if (s.id === "dir_intro") r.append(btn("Terug naar het menu", "", () => press("H"))); card.append(r); }
         break;
@@ -184,6 +184,12 @@
         const b = el("div", "bar"), i2 = el("i"); i2.style.width = s.pct + "%"; b.append(i2); card.append(b); Pp(s.title === "Tightening" ? "Blijf vasthouden, rechtop in de cup." : d.text); break; }
       case "let_go": T("Laat nu los"); Pp("Alle 8 lijnen trekken. De kist tilt de boei zo een klein beetje uit de cup. Laat het blokje nog liggen."); break;
       case "almost": T("Eerst voelen, dan het blokje weg"); tautBlock(card); break;
+      case "winchsel": case "winchstep": case "winchjog": case "winchrun":
+        T("De lieren staan open in de kist"); Pp(d.title + ". " + d.text);
+        Pp("Eén lier bewegen, blijven winden, een richting omkeren en afsluiten doe je onder Lieren.");
+        card.append(btn("Naar Lieren", "primary", () => open("lier")));
+        if (s.kind === "winchrun") card.append(btn("Stop de lier", "danger", () => press("P", "Lier gestopt vanuit Stap voor stap")));
+        break;
       case "yesno": {
         T(d.title); Pp(d.text.replace(/ Nu staat (JA|NEE) gekozen\.$/, ""));
         const w = el("div", "ynbig"); w.append(btn("Ja", "primary", () => { log(d.title + ": JA"); Knob.run("antwoord ja", () => Knob.answer(true)).catch(fail); }), btn("Nee", "", () => { log(d.title + ": NEE"); Knob.run("antwoord nee", () => Knob.answer(false)).catch(fail); })); card.append(w); break; }
@@ -192,8 +198,8 @@
         Pp(s.title === "Rest height" ? "De boei beweegt meteen mee. Tik één keer en wacht tot ze stil hangt. Van 45 tot 75 mm." : "Tik − of + en bewaar.");
         const w = el("div", "valrow"); w.append(btn("−", "", () => press("L")), btn("Bewaar", "primary", () => press("P", cap(d.title) + " bewaard op " + s.value)), btn("+", "", () => press("R"))); card.append(w); break; }
       case "playing": case "menu": case "splash":
-        if (flow.done) { T("Klaar. Je boei hangt vrij."); Pp("De richtingen zijn bewaard en de lijnen staan gespannen. Wat je antwoordde, staat in het logboek."); const r = el("div", "btns"); r.append(btn("Bekijk het logboek", "", () => open("log"))); if (s.kind === "menu") r.append(btn("Menu sluiten, weer spelen", "primary", () => start("@close"))); card.append(r); }
-        else { T(s.kind === "playing" ? "De boei speelt" : s.kind === "menu" ? "Het menu van de kist staat open" : "De kist start op"); Pp(s.kind === "playing" ? "Wil je afstellen? De app opent zelf het menu van de kist en brengt je naar de juiste plek." : s.kind === "menu" ? "De boei wacht zolang het menu open staat." : "Even wachten tot ze klaar is."); }
+        if (flow.done) { T("Klaar. Je boei hangt vrij."); Pp("De richtingen zijn bewaard en de lijnen staan gespannen. Wat je antwoordde, staat in het logboek." + (s.kind === "playing" && s.paused ? " De boei wacht in rust: tik bovenaan op Play als je klaar bent om te kijken of te filmen." : "")); const r = el("div", "btns"); r.append(btn("Bekijk het logboek", "", () => open("log"))); if (s.kind === "menu") r.append(btn("Menu sluiten, weer spelen", "primary", () => start("@close"))); card.append(r); }
+        else { T(s.kind === "playing" ? (s.paused ? "De boei wacht (pauze)" : "De boei speelt") : s.kind === "menu" ? "Het menu van de kist staat open" : "De kist start op"); Pp(s.kind === "playing" ? (s.paused ? "Ze hangt stil tot je bovenaan op Play tikt. " : "") + "Wil je afstellen? De app opent zelf het menu van de kist en brengt je naar de juiste plek." : s.kind === "menu" ? "De boei wacht zolang het menu open staat." : "Even wachten tot ze klaar is."); }
         if (s.kind !== "splash") startButtons(card);
         if (s.kind === "menu" && !flow.done) card.append(btn("Menu sluiten, weer spelen", "", () => start("@close")));
         break;

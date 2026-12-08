@@ -1,7 +1,8 @@
 /* Ocean Motion – één plek waar de app met de kist praat (OM.Box).
    De schermen roepen alleen de functies hieronder aan. Er zijn twee uitvoeringen:
      SimBox  = de volledige Demo-kist: kent ALLE opdrachten (zoals de firmware met protocol v2 ze moet kennen).
-     RealBox = de echte kist met firmware 6.4.0: alleen wat via de knop op afstand (protocol v1) kan.
+     RealBox = de echte kist met firmware 6.4.4: alleen wat via de knop op afstand (protocol v1) kan.
+               Lieren bewegen en omkeren gaat via het menu "Winch by hand" van de kist; wat daar gebeurt, staat in de kist zelf.
    Wat de echte kist nog niet kan, geeft {ok:false, nyi:true}: het scherm toont dan "nog niet in de kist (firmware volgt)".
    Alle functies geven een Promise van {ok:true, ...} of {ok:false, err:"..."}. */
 (function (OM) {
@@ -17,7 +18,7 @@
     MOODS: [["Smooth",.4,.8,9,13,"lange, trage deining"],["Chill",.8,1.3,7,10,"rustig wiegen"],["Mellow",1.2,1.8,6,8,"gelijkmatig en zacht"],["Wild",2.2,3.5,5,7,"kort, steil en druk"],["Heavy",3.5,5.5,11,15,"hoog en traag"]],
     PRESETS: [["Kalm",0.3,4.0,220],["Deining",1.6,11.0,280],["Storm",4.5,9.5,300]],
     /* harde grenzen (ontwerp v1.2 en v1.5); de firmware moet ze zelf ook bewaken */
-    LIM: { run:[50,200], hold:[30,100], spd:[5,60], tilt:[0,20], heave:[0,40], sway:[0,10], yaw:[0,3], pz:[300,380], pin:[0,20], scale:[5,40], rest:[45,75], bright:[5,100], heading:[0,345], gain:[0.3,1.5], jog:20 },
+    LIM: { run:[50,200], hold:[30,100], spd:[5,60], tilt:[0,20], heave:[0,40], sway:[0,10], yaw:[0,3], pz:[300,380], pin:[0,20], scale:[5,40], rest:[45,75], bright:[5,100], heading:[0,345], gain:[0.3,1.5], jog:100 },
     REC_MAX: 24, LIB_MAX: 200, NYI
   };
   const { BUOYS, MOODS, PRESETS, LIM } = DATA;
@@ -75,11 +76,18 @@
         case "jog": {
           if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" };
           if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
-          if (!Number.isFinite(c.mm) || Math.abs(c.mm) > LIM.jog) return { ok: false, err: "hoogstens 20 mm per keer" };
+          if (!Number.isFinite(c.mm) || Math.abs(c.mm) > LIM.jog) return { ok: false, err: "hoogstens 100 mm per keer" };
           const w = world.winch[c.n], actual = c.mm * world.dirSign[c.n] * w.wired * w.factor; w.out += actual; s.pos[c.n] += c.mm;
           event({ type: "motion", n: c.n, mm: actual, ms: Math.abs(c.mm) / 10 * 1000 });
           return { ok: true, ms: Math.abs(c.mm) / 10 * 1000 }; }
         case "dir_set": if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" }; world.dirSign[c.n] = c.sign < 0 ? -1 : 1; return { ok: true };
+        case "dir_get": return { ok: true, dir: world.dirSign.slice() };
+        case "wind": { if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" }; if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
+          this.windStop(); const w = world.winch[c.n], d = c.dir === "in" ? -1 : 1; s.winding = { n: c.n, dir: c.dir, mm: 0 };
+          this._wind = setInterval(() => { const a = 2.5 * d * world.dirSign[c.n] * w.wired * w.factor; w.out += a; s.pos[c.n] += 2.5 * d; s.winding.mm += 2.5; event({ type: "motion", n: c.n, mm: a, ms: 100 }); if (s.winding.mm >= 2500) this.windStop(); emit(); }, 100);
+          return { ok: true }; }
+        case "wind_stop": { const m = s.winding ? s.winding.mm * (s.winding.dir === "in" ? -1 : 1) : 0; this.windStop(); return { ok: true, moved: Math.round(m) }; }
+        case "winch_done": this.windStop(); if (c.mode === "tighten" || c.mode === "zero") world.winch.forEach(w => { w.out = 0; }); return { ok: true };
         case "screen_set": Object.assign(s.scr, c.v); return { ok: true };
         case "scale_auto": s.autoScale = !!c.v; return { ok: true };
         case "settings_get": return { ok: true, v: Object.assign({}, s.set) };
@@ -101,6 +109,7 @@
         default: return { ok: false, err: "onbekende opdracht" };
       }
     },
+    windStop() { if (this._wind) { clearInterval(this._wind); this._wind = null; } this.st.winding = null; },
     /* de "echte" knop van de demo-kist, voor de knoptest */
     physKnob(kind) { const t = this.st.test; if (!t || t.type !== "knob") return; if (kind === "L" || kind === "R") t.turns += kind === "R" ? 1 : -1; else if (kind === "P") t.presses++; else t.longs++; t.last = kind; emit(); }
   };
@@ -125,7 +134,7 @@
       recs: null, lib: null, boxBuoys: null, boxPresets: null, auto: null, sleep: { timer: null, night: null, from: null, to: null }, log: null, clock: null, rssi: null, heap: null, reset: null, phones: null, test: null, busy: "" };
   }
   /* wat 6.4.0 kan, en hoe: "knop" = reeks met de knop op afstand; "stap" = via het begeleide scherm Afstellen */
-  const REAL_HOW = { status: "scherm", park: "knop", play: "knop", bright: "knop", rest: "knop", heading: "knop", gain: "knop", tight_start: "knop",
+  const REAL_HOW = { status: "scherm", park: "knop", play: "knop", pause: "knop", jog: "knop", wind: "knop", wind_stop: "knop", dir_set: "knop", dir_get: "knop", winch_done: "knop", bright: "knop", rest: "knop", heading: "knop", gain: "knop", tight_start: "knop",
     tighten: "stap", directions: "stap", slack: "stap", box_buoys: "knop", box_buoy: "knop", box_presets: "knop", box_preset: "knop", box_recs: "knop", box_rec_play: "knop", box_rec_delete: "knop",
     box_save: "knop", box_speed: "knop", box_last: "knop", box_history: "knop", wifi_update: "knop", close_menu: "knop" };
   const KNOB_FLOW = { tighten: 1, directions: 1, slack: 1, close_menu: 1 };
@@ -135,7 +144,10 @@
     fromScreen(s) {
       const st = this.st;
       if (s.kind === "splash") st.fw = s.version;
-      if (s.kind === "playing") { st.state = "live"; st.label = s.buoy; st.hs = s.hs; st.tp = s.tp; }
+      st.winchOpen = s.kind === "winchsel" || s.kind === "winchstep" || s.kind === "winchjog" || s.kind === "winchrun";
+      st.winding = s.kind === "winchrun" ? { n: s.lineIndex, dir: s.dir } : null;
+      if (s.kind === "winchsel") st.dirSign[s.lineIndex] = s.sign;
+      if (s.kind === "playing") { st.state = s.paused ? "paused" : "live"; st.label = s.buoy; st.hs = s.hs; st.tp = s.tp; }
       else if (s.kind === "message" && s.id === "parked") st.state = "parked";
       else if (s.kind === "message" && s.id === "too_warm") st.state = "hot";
       else if (s.kind === "menu") st.state = "menu";
@@ -153,6 +165,40 @@
       if (c.cmd === "status") return { ok: true, status: this.st };
       const st = this.st, K = Knob;
       const inMenu = async (item, body) => { await K.gotoMain(item); const r = await body(); return r; };
+      /* naar het scherm "kies een lier" van Winch by hand, vanwaar de kist ook staat */
+      const winchSel = async () => {
+        let s = await K.refresh();
+        if (s.kind === "winchrun") { await K.send("P"); s = await K.waitFor(x => x.kind === "winchjog", 6000, "De lier stopte niet"); }
+        if (s.kind === "winchjog" || s.kind === "winchstep") { await K.send("H"); s = await K.waitFor(x => x.kind === "winchsel", 6000, "De kist ging niet terug naar de keuze van de lier"); }
+        if (s.kind !== "winchsel") {
+          if (s.kind === "playing" || s.kind === "menu") { await K.gotoMain("Winch by hand"); s = await K.waitFor(x => x.kind === "winchsel", 8000, "“Winch by hand” ging niet open. Dat vraagt firmware 6.4.4 of nieuwer"); }
+          else throw new K.KnobError("De kist is ergens mee bezig. Maak dat eerst af onder Bedienen", s);
+        }
+        return s;
+      };
+      /* lier n klaarzetten op het beweegscherm met de gevraagde stap (5, 25, 100, 0 = blijven winden; null = om het even) */
+      const winch = async (n, step) => {
+        let s = K.screen;
+        if (s.kind === "winchjog" && s.lineIndex === n && (step == null || st.winchStep === step)) return s;
+        s = await winchSel();
+        let guard = 12;
+        while (s.lineIndex !== n) {
+          if (--guard < 0) throw new K.KnobError("De keuze van de lier volgt de knop niet", s);
+          const cur = s.n, right = ((n - s.lineIndex + 8) % 8) <= 4; await K.send(right ? "R" : "L");
+          s = await K.waitFor(x => x.kind !== "winchsel" || x.n !== cur, 5000, "De keuze van de lier bewoog niet");
+          if (s.kind !== "winchsel") throw new K.KnobError("De kist verliet de keuze van de lier onverwacht", s);
+        }
+        await K.send("P"); s = await K.waitFor(x => x.kind === "winchstep" && x.lineIndex === n, 6000, "De kist vroeg de stap niet");
+        const want = step == null ? 5 : step; guard = 6;
+        while (s.step !== want) {
+          if (--guard < 0) throw new K.KnobError("De stap volgt de knop niet", s);
+          const cur = s.step; await K.send("R");
+          s = await K.waitFor(x => x.kind !== "winchstep" || x.step !== cur, 5000, "De stap veranderde niet");
+          if (s.kind !== "winchstep") throw new K.KnobError("De kist verliet de keuze van de stap onverwacht", s);
+        }
+        await K.send("P"); st.winchStep = want;
+        return K.waitFor(x => x.kind === "winchjog" && x.lineIndex === n, 6000, "De kist kwam niet op het lierscherm");
+      };
       const backToSea = async () => { await K.waitFor(s => s.kind === "menu" || s.kind === "playing", 30000, "De kist kwam niet terug in het menu"); await K.closeMenu(); };
       try {
         const out = await K.run(c.label || c.cmd, async () => {
@@ -162,7 +208,47 @@
             case "play": { let s = await K.refresh();
               if (s.kind === "message" && s.id === "parked" && s.line1 === "switch off now,") { await K.send("P"); s = await K.waitFor(x => x.kind === "menu" || x.kind === "playing", 8000, "De kist ging niet verder"); }
               if (s.kind === "menu") s = await K.closeMenu();
-              if (s.kind !== "playing") throw new K.KnobError("De kist speelt nog niet", s); return {}; }
+              if (s.kind !== "playing") throw new K.KnobError("De kist speelt nog niet", s);
+              /* firmware 6.4.4: de zee start nooit vanzelf; een korte druk op het speelscherm = play */
+              if (s.paused) { await K.send("P"); await K.waitFor(x => x.kind === "playing" && !x.paused, 6000, "De kist bleef in pauze"); }
+              return {}; }
+            case "pause": { let s = await K.refresh();
+              if (s.kind !== "playing") throw new K.KnobError("Pauzeren kan alleen op het speelscherm", s);
+              if (!s.paused) { await K.send("P"); await K.waitFor(x => x.kind === "playing" && x.paused, 6000, "De kist ging niet in pauze. Dat vraagt firmware 6.4.4 of nieuwer"); }
+              return {}; }
+            case "jog": { const mm = Math.abs(c.mm);
+              if ([5, 25, 100].indexOf(mm) < 0) throw new K.KnobError("De kist beweegt een lier per 5, 25 of 100 mm", K.screen);
+              let s = await winch(c.n, mm); const cur = s.moved;
+              await K.send(c.mm < 0 ? "L" : "R");
+              s = await K.waitFor(x => x.kind !== "winchjog" || x.moved !== cur, mm * 100 + 12000, "De lier meldde geen beweging");
+              if (s.kind !== "winchjog") throw new K.KnobError("De kist verliet het lierscherm onverwacht", s);
+              event({ type: "motion", n: c.n, mm: s.moved - cur, ms: mm / (mm > 5 ? 20 : 10) * 1000 });
+              return { ms: 600, moved: s.moved - cur, total: s.moved }; }
+            case "wind": { await winch(c.n, 0); await K.send(c.dir === "in" ? "L" : "R");
+              await K.waitFor(x => x.kind === "winchrun", 5000, "De lier begon niet te winden"); return {}; }
+            case "wind_stop": { let s = await K.refresh(); if (s.kind !== "winchrun") return { moved: s.kind === "winchjog" ? s.moved : 0 };
+              await K.send("P"); s = await K.waitFor(x => x.kind === "winchjog", 6000, "De lier stopte niet"); return { moved: s.moved }; }
+            case "dir_set": { const want = c.sign < 0 ? -1 : 1;
+              await winch(c.n, null);
+              if (st.dirSign[c.n] === want) return { same: true };
+              await K.send("P"); await K.waitFor(x => x.kind === "yesno" && x.title === "Flip direction", 6000, "De vraag om de richting om te keren kwam niet");
+              await K.answer(true); await K.waitFor(x => x.kind === "winchjog", 6000, "De kist kwam niet terug op het lierscherm");
+              st.dirSign[c.n] = want;
+              /* nalezen wat de kist bewaard heeft: terug naar de keuze van de lier, daar staat het teken */
+              await K.send("H"); const v = await K.waitFor(x => x.kind === "winchsel", 6000, "De kist toonde de keuze van de lier niet");
+              if (v.lineIndex === c.n && v.sign !== want) throw new K.KnobError("De kist bewaarde de nieuwe richting niet", v);
+              return { saved: v.lineIndex === c.n }; }
+            case "dir_get": { let s = await winchSel();
+              for (let i = 0; i < 8; i++) { st.dirSign[s.lineIndex] = s.sign; const cur = s.n; await K.send("R"); s = await K.waitFor(x => x.kind !== "winchsel" || x.n !== cur, 5000, "De keuze van de lier bewoog niet"); if (s.kind !== "winchsel") throw new K.KnobError("De kist verliet de keuze van de lier", s); }
+              return { dir: st.dirSign.slice() }; }
+            case "winch_done": { let s = await K.refresh();
+              if (!(s.kind === "winchsel" || s.kind === "winchstep" || s.kind === "winchjog" || s.kind === "winchrun")) return { closed: true };
+              s = await winchSel(); await K.send("H");
+              await K.waitFor(x => x.kind === "yesno" && x.title === "Tighten lines", 6000, "De vraag om te spannen kwam niet");
+              if (c.mode === "tighten") { await K.answer(true); await K.waitFor(x => x.kind === "message" && x.id === "tighten_slide", 6000, "De kist begon niet aan het spannen"); return {}; }
+              await K.answer(false); await K.waitFor(x => x.kind === "yesno" && x.title === "Taut on block?", 6000, "De vraag over het nulpunt kwam niet");
+              if (c.mode === "zero") { await K.answer(true); await K.waitFor(x => x.kind === "message" && x.id === "almost", 30000, "De kist tilde de boei niet van het blokje"); return {}; }
+              await K.answer(false); await K.waitFor(x => x.kind === "winchsel", 6000, "De kist kwam niet terug bij de lieren"); return { stayed: true }; }
             case "bright": case "rest": case "heading": case "gain": {
               const M = { bright: ["Brightness", 5], rest: ["Rest height", 1], heading: ["Display faces", 15], gain: ["Motion gain", 0.05] }[c.cmd];
               await K.gotoMain(M[0]); const v = await K.setValue(M[0], c.v, M[1]); st[c.cmd] = v; await backToSea(); return { v }; }
@@ -265,7 +351,9 @@
     settingsGet() { return this.exec({ cmd: "settings_get" }); }, settingsSet(v) { return this.exec({ cmd: "settings_set", v }); },
     reboot() { return this.exec({ cmd: "reboot" }); }, pair(code) { return this.exec({ cmd: "pair", code }); },
     /* service en tests */
-    jog(n, mm) { return this.exec({ cmd: "jog", n, mm }); }, setDirection(n, sign) { return this.exec({ cmd: "dir_set", n, sign }); },
+    jog(n, mm) { return this.exec({ cmd: "jog", n, mm, label: "lier " + (n + 1) + " bewegen" }); }, setDirection(n, sign) { return this.exec({ cmd: "dir_set", n, sign, label: "richting van lier " + (n + 1) }); },
+    wind(n, dir) { return this.exec({ cmd: "wind", n, dir, label: "lier " + (n + 1) + " blijven winden" }); }, windStop() { return this.exec({ cmd: "wind_stop", label: "lier stoppen" }); },
+    readDirections() { return this.exec({ cmd: "dir_get", label: "richtingen uit de kist lezen" }); }, winchDone(mode) { return this.exec({ cmd: "winch_done", mode, label: "lieren afsluiten" }); },
     testDisplay() { return this.exec({ cmd: "test_display" }); }, testKnob(on) { return this.exec({ cmd: "test_knob", on }); }, testFan() { return this.exec({ cmd: "test_fan" }); },
     /* updates */
     otaDone(ver) { return this.exec({ cmd: "ota_done", ver }); },

@@ -115,6 +115,10 @@ body{margin:0;min-height:100vh;-webkit-tap-highlight-color:transparent}
 .wrap{padding-block:0 148px}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--band)}
 header.top{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.conn.pp{margin-left:auto;min-width:74px;justify-content:center}
+.conn.pp + .conn{margin-left:0}
+.conn.pp.on{background:rgba(230,189,69,.9);color:#081a2c}
+.conn.pp:disabled{opacity:.5}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--soft);border-radius:6px;padding:1px 5px}
 
 /* verbindingsknop en strook */
@@ -216,6 +220,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
 <div class="wrap">
   <header class="top">
     <div class="hello"><small>Ocean Motion</small><span id="hello">Welkom</span></div>
+    <button class="conn pp" id="ppBtn" type="button" hidden>Play</button>
     <button class="conn" id="connBtn" type="button" aria-haspopup="dialog"><span class="dot" id="connDot"></span><span id="connTxt">Demo-kist</span></button>
   </header>
   <div class="strip" id="modeStrip" role="status"></div>
@@ -287,23 +292,31 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
     <div id="a-lier" hidden>
       <h3>Lieren testen</h3>
       <div class="card stack">
-        <div class="sub">Tik op een lijn. Laat die ene lier een stukje in of uit draaien en meet met een lat hoeveel de lijn echt bewoog.</div>
+        <div class="sub">Tik op een lijn. Laat die ene lier in of uit draaien: een stukje om te meten, of blijven winden om een spoel op of af te winden.</div>
         <div class="boxsvg" id="ltSvg"></div>
         <div class="chips" id="ltChips" role="group" aria-label="Kies een lier"></div>
         <div><b id="ltName">–</b><div class="sub" id="ltWhere"></div></div>
         <div id="ltJog" data-need="jog" class="stack">
           <div><div class="sub" style="margin-bottom:6px">Stap</div>
-            <div class="seg" id="ltStep"><button type="button" data-mm="1" aria-pressed="false">1 mm</button><button type="button" data-mm="5" aria-pressed="false">5 mm</button><button type="button" data-mm="15" aria-pressed="true">15 mm</button></div></div>
+            <div class="seg" id="ltStep"><button type="button" data-mm="5" aria-pressed="false">5 mm</button><button type="button" data-mm="25" aria-pressed="true">25 mm</button><button type="button" data-mm="100" aria-pressed="false">100 mm</button></div></div>
           <div class="btns"><button class="btn primary" id="ltIn" type="button">Lijn IN (korter)</button><button class="btn" id="ltOut" type="button">Lijn UIT (langer)</button></div>
+          <div data-need="wind" class="stack">
+            <div class="sub">Blijven winden (voor een hele spoel). De lier stopt als je op Stop tikt, of vanzelf na 2,5 m.</div>
+            <div class="btns"><button class="btn" id="ltWindIn" type="button">Blijf opwinden</button><button class="btn" id="ltWindOut" type="button">Blijf vieren</button><button class="btn danger" id="ltWindStop" type="button" disabled>Stop</button></div>
+          </div>
           <div class="row" id="ltPauseRow" hidden><span class="sub grow">Eén lier bewegen kan alleen als de boei gepauzeerd is.</span><button class="btn small warm" id="ltPause" type="button">Pauzeer</button></div>
         </div>
         <div class="sub" id="ltMoved">Nog niet bewogen.</div>
-        <div class="note" id="ltRealNote" hidden>Met firmware 6.4.0 kan één lier alleen bewegen binnen <b>Richtingen leren</b> (Stap voor stap): daar draait elke lier 15 mm in. Meet het daar en noteer het hier. Los in- en uitdraaien vraagt protocol v2 (opdracht <code>jog</code>).</div>
+        <div class="note" id="ltRealNote" hidden>De app bedient hiervoor het menu <b>Winch by hand</b> van je kist (firmware 6.4.4 of nieuwer). De lier draait op lage stroom: loopt een lijn vast, dan slipt de motor. De getallen zijn wat de kist denkt te bewegen; meet zelf na met een lat.</div>
+        <div class="warnbox stack" id="ltDone" hidden>
+          <div><b>De lieren staan open in de kist.</b> Na winden met de hand weet de kist niet meer hoe lang de lijnen zijn. Sluit af met één van de twee:</div>
+          <div class="btns"><button class="btn primary" id="ltDoneZero" type="button">Boei staat op het blokje, alle 8 strak: dit is nul</button><button class="btn" id="ltDoneTight" type="button">Alle 8 opwinden en spannen</button></div>
+        </div>
       </div>
       <h3>Wat je mat</h3>
       <div class="card stack">
         <div class="grid2">
-          <label class="f">Gevraagd (mm)<input type="number" id="ltExp" value="15" min="1" max="20" step="1"></label>
+          <label class="f">Gevraagd (mm)<input type="number" id="ltExp" value="25" min="1" max="2500" step="1"></label>
           <label class="f">Gemeten met de lat (mm)<input type="text" id="ltMeas" maxlength="6" placeholder="bv. 14,5" inputmode="decimal" autocomplete="off"></label>
         </div>
         <div><div class="sub" style="margin-bottom:6px">Bij “Lijn IN” werd de lijn</div>
@@ -311,6 +324,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
         <label class="f">Opmerking<input type="text" id="ltNote" maxlength="80" placeholder="bv. schokt, slipt, traag"></label>
         <div class="row"><span class="grow" id="ltFactor">Factor: –</span><button class="btn small primary" id="ltSave" type="button">Noteer voor deze lier</button></div>
         <div class="row" data-need="dir_set"><div class="grow"><b>Richting omdraaien</b><div class="sub" id="ltDirSub">De kist draait deze lier voortaan andersom.</div></div><label class="switch"><input type="checkbox" id="ltFlip"><i></i></label></div>
+        <div class="row" data-need="dir_get"><span class="sub grow">De richtingen worden in de kist bewaard, niet in de app.</span><button class="btn small" id="ltReadDir" type="button">Lees ze uit de kist</button></div>
       </div>
       <h3>Resultaten</h3>
       <div class="card stack">
@@ -338,7 +352,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
           <div class="figs"><div class="fig"><b id="ktTurns">0</b><span>klikken (+ rechts)</span></div><div class="fig"><b id="ktPress">0</b><span>kort gedrukt</span></div><div class="fig"><b id="ktLong">0</b><span>lang gedrukt</span></div></div>
           <div class="btns" id="ktDemo" hidden><button class="btn small" type="button" data-pk="L">Demo: draai links</button><button class="btn small" type="button" data-pk="R">Demo: draai rechts</button><button class="btn small" type="button" data-pk="P">Demo: druk</button><button class="btn small" type="button" data-pk="H">Demo: lang</button></div>
         </div>
-        <div class="note" id="ktRealNote" hidden>Met firmware 6.4.0 kan dit al zo: ga naar <b>Bedienen</b>, draai aan de echte knop en kijk of het menu op je telefoon mee beweegt. Een aparte knoptest met tellers vraagt protocol v2 (<code>test_knob</code>).</div>
+        <div class="note" id="ktRealNote" hidden>Dit kan al zo: ga naar <b>Bedienen</b>, draai aan de echte knop en kijk of het menu op je telefoon mee beweegt. Een aparte knoptest met tellers vraagt protocol v2 (<code>test_knob</code>).</div>
       </div>
       <h3>Het ronde scherm</h3>
       <div class="card stack">
@@ -476,7 +490,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
     <div id="realBron" hidden>
       <h3>Boeien in je kist</h3>
       <div class="card stack">
-        <div class="sub">Firmware 6.4.0 heeft haar eigen lijst. De app leest ze uit het menu van de kist en kiest voor jou.</div>
+        <div class="sub">De kist heeft haar eigen lijst. De app leest ze uit het menu van de kist en kiest voor jou.</div>
         <div class="btns"><button class="btn primary" id="rbRead" type="button">Lees de lijst uit de kist</button></div>
         <div class="list" id="rbList"></div>
       </div>
@@ -484,7 +498,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
       <div class="card stack">
         <div class="btns"><button class="btn" id="rpRead" type="button">Lees de vaste zeeën</button><button class="btn" id="rpLast" type="button">Speel de laatst bewaarde zee</button></div>
         <div class="list" id="rpList"></div>
-        <div class="note">Afspelen uit het geheugen zet de wifi van de kist uit (zo werkt firmware 6.4.0).</div>
+        <div class="note">Afspelen uit het geheugen zet de wifi van de kist uit (zo werkt de firmware).</div>
       </div>
       <h3>Wat de app later zelf doorstuurt</h3>
     </div>
@@ -514,7 +528,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
     <p class="lead">Dit staat in de kist zelf. Je speelt het af met de draaiknop, ook zonder telefoon, zonder wifi en zonder Bluetooth.</p>
     <div class="card" id="realMem" hidden>
       <div class="stack">
-        <div><b>Uit het menu van je kist</b><div class="sub">Firmware 6.4.0: de app leest de opnames uit het menu “Replay” en bedient het voor jou.</div></div>
+        <div><b>Uit het menu van je kist</b><div class="sub">De app leest de opnames uit het menu “Replay” en bedient het voor jou.</div></div>
         <div class="btns"><button class="btn primary" id="rmRead" type="button">Lees de opnames uit de kist</button><button class="btn" id="rmHist" type="button">Speel het logboek versneld</button></div>
       </div>
     </div>
@@ -657,7 +671,7 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
       <h3>Firmware</h3>
       <div class="card"><dl class="kv"><dt>Nu op de kist</dt><dd id="uCur">6.4-demo</dd><dt>Plaats voor een update</dt><dd>6,5 MB</dd></dl></div>
       <div id="wifiUpd" hidden>
-        <h3>Update via wifi (firmware 6.4.0)</h3>
+        <h3>Update via wifi</h3>
         <div class="card stack">
           <div class="sub">Zo werkt het vandaag: de kist parkeert, start haar wifi en wacht op het bestand. De app zet de kist in die stand en toont het adres dat ze meldt. Het bestand zelf stuur je dan met de browser van je telefoon of laptop.</div>
           <button class="btn primary" id="wuStart" type="button">Zet de kist in de update-stand</button>
@@ -752,7 +766,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
 <script>/* js/screen.js */
 /* Ocean Motion – wat de kist op haar ronde scherm toont, als tekst (protocol v1).
    Dit bestand leest die tekst (parse) en vertaalt ze naar het Nederlands (nl).
-   De Engelse teksten komen letterlijk uit firmware 6.4.0 (main.cpp, ui.cpp). */
+   De Engelse teksten komen letterlijk uit firmware 6.4.4 (main.cpp, ui.cpp). */
 (function (OM) {
   "use strict";
 
@@ -761,7 +775,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   const LINE_NL = ["toplijn rechtsachter", "toplijn linksachter", "toplijn linksvoor", "toplijn rechtsvoor",
                    "deklijn rechtsachter", "deklijn linksachter", "deklijn linksvoor", "deklijn rechtsvoor"];
   const MAIN_MENU = ["Choose buoy", "Rest height", "Motion gain", "Brightness", "Display faces",
-                     "Tighten lines", "Slack lines", "Motor directions", "Service (open box)", "Forget Wi-Fi",
+                     "Tighten lines", "Slack lines", "Motor directions", "Winch by hand", "Service (open box)", "Forget Wi-Fi",
                      "Online / Offline", "Replay", "Replay speed", "Save this sea", "Save last 24 h",
                      "Delete recording", "Tighten at start", "Park & switch off", "Update firmware", "Back"];
 
@@ -774,6 +788,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     "Choose buoy": "Boei kiezen", "Rest height": "Rusthoogte", "Motion gain": "Sterkte van de beweging",
     "Brightness": "Helderheid van het scherm", "Display faces": "Richting waarin het scherm kijkt",
     "Tighten lines": "Lijnen spannen", "Slack lines": "Lijnen wat vieren", "Motor directions": "Draairichting van de motoren",
+    "Winch by hand": "Eén lier met de hand winden", "Flip direction": "Richting omkeren", "Taut on block?": "Strak op het blok?",
     "Service (open box)": "Service (kist openen)", "Forget Wi-Fi": "Wifi vergeten", "Online / Offline": "Online / offline",
     "Replay speed": "Afspeelsnelheid", "Save this sea": "Bewaar deze zee", "Save last 24 h": "Bewaar de laatste 24 uur",
     "Delete recording": "Opname wissen", "Tighten at start": "Spannen bij elke start", "Park & switch off": "Parkeren en uitzetten",
@@ -825,7 +840,10 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   const YESNO = {
     "Power was lost": "De stroom viel weg terwijl de boei bewoog. De lijnen opnieuw spannen?",
     "Update firmware": "Firmware bijwerken. De boei parkeert eerst. Doorgaan?",
-    "Tighten at start": null /* hangt af van regel 1 */
+    "Tighten at start": null, /* hangt af van regel 1 */
+    "Flip direction": "De richting van deze lier omkeren en bewaren in de kist?",
+    "Taut on block?": "Staat de boei op het blokje en zijn alle 8 lijnen strak? Dan neemt de kist deze stand als nulpunt, zonder te winden.",
+    "Tighten lines": null /* hangt af van regel 1 */
   };
 
   function tr(s) { return Object.prototype.hasOwnProperty.call(T, s) ? T[s] : null; }
@@ -841,7 +859,9 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     if ((m = /^PLAYING: (.*)$/.exec(lines[0]))) {
       s.kind = "playing"; s.buoy = m[1];
       const w = /^wave (-?[\d.]+) m, period (-?[\d.]+) s$/.exec(lines[1] || "");
-      s.hs = w ? parseFloat(w[1]) : null; s.tp = w ? parseFloat(w[2]) : null; return s;
+      s.hs = w ? parseFloat(w[1]) : null; s.tp = w ? parseFloat(w[2]) : null;
+      s.paused = /^PAUSED/.test(lines[2] || "");      /* firmware 6.4.4: de zee wacht op een korte druk */
+      return s;
     }
     if ((m = /^MENU: (.*)$/.exec(lines[0]))) {
       s.kind = "menu"; s.title = m[1]; s.items = []; s.sel = -1;
@@ -864,6 +884,14 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
       s.kind = "dirq"; s.lineName = lines[0]; s.lineIndex = LINE_NAME.indexOf(lines[0]); s.yes = /> YES </.test(l1); return s;
     }
     if ((m = /^Line (\d+)$/.exec(lines[0])) && l2 === "watch it now") { s.kind = "dirwatch"; s.n = +m[1]; s.lineName = l1; s.lineIndex = LINE_NAME.indexOf(l1); return s; }
+    /* firmware 6.4.4, "Winch by hand": lier kiezen, stap kiezen, bewegen, blijven winden */
+    if ((m = /^Winch (\d)  dir ([+-])$/.exec(lines[0]))) { s.kind = "winchsel"; s.n = +m[1]; s.lineIndex = s.n - 1; s.sign = m[2] === "-" ? -1 : 1; s.lineName = l1; return s; }
+    if (LINE_NAME.indexOf(lines[0]) >= 0) {
+      const li = LINE_NAME.indexOf(lines[0]);
+      if (l2 === "turn=change  press=ok") { s.kind = "winchstep"; s.lineIndex = li; s.lineName = lines[0]; const q = /^step (\d+) mm$/.exec(l1); s.step = q ? +q[1] : 0; return s; }
+      if (l1 === "left=in  right=out") { s.kind = "winchjog"; s.lineIndex = li; s.lineName = lines[0]; const q = /^moved ([+-]?\d+) mm$/.exec(l2); s.moved = q ? +q[1] : 0; return s; }
+      if (l2 === "any tap = stop") { s.kind = "winchrun"; s.lineIndex = li; s.lineName = lines[0]; s.dir = /IN/.test(l1) ? "in" : "out"; return s; }
+    }
     if (/> YES <\s+no/.test(l2) || /yes\s+> NO </.test(l2)) { s.kind = "yesno"; s.title = lines[0]; s.line1 = l1; s.yes = /> YES </.test(l2); return s; }
     s.kind = "message"; s.title = lines[0]; s.line1 = l1; s.line2 = l2;
     for (const k of MSG) { if (k.t === s.title && (!k.l1 || l1.startsWith(k.l1))) { s.id = k.id; break; } }
@@ -878,8 +906,16 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
       case "empty": o.title = "Nog niets ontvangen"; o.text = "De kist heeft nog geen scherm gestuurd."; break;
       case "splash": o.title = "Startscherm"; o.text = "De kist start op. Firmware " + s.version + "."; break;
       case "playing":
-        o.title = "De boei speelt"; o.text = s.buoy + (s.hs != null ? ": golven van " + String(s.hs).replace(".", ",") + " m, periode " + String(s.tp).replace(".", ",") + " s." : ".");
-        o.knob = { L: "boeienlijst openen", R: "boeienlijst openen", H: "menu openen (de boei wacht dan)" }; break;
+        o.title = s.paused ? "De boei wacht (pauze)" : "De boei speelt"; o.text = s.buoy + (s.hs != null ? ": golven van " + String(s.hs).replace(".", ",") + " m, periode " + String(s.tp).replace(".", ",") + " s." : ".") + (s.paused ? " Ze hangt stil tot je op play tikt." : "");
+        o.knob = { L: "boeienlijst openen", R: "boeienlijst openen", P: s.paused ? "play: de zee starten" : "pauze: de boei blijft staan", H: "menu openen (de boei wacht dan)" }; break;
+      case "winchsel": o.title = "Lier " + s.n + ": " + (tr(s.lineName) || s.lineName); o.text = "Kies de lier die je met de hand wil winden. In de kist staat ze nu " + (s.sign < 0 ? "omgekeerd" : "op de gewone richting") + ".";
+        o.knob = { L: "vorige lier", R: "volgende lier", P: "deze lier nemen", H: "klaar (de kist vraagt dan om te spannen)" }; break;
+      case "winchstep": o.title = (tr(s.lineName) || s.lineName); o.text = "Hoeveel lijn per tik: " + (s.step ? s.step + " mm" : "blijven winden tot je opnieuw tikt") + ".";
+        o.knob = { L: "andere stap", R: "andere stap", P: "deze stap nemen", H: "terug naar de keuze van de lier" }; break;
+      case "winchjog": o.title = (tr(s.lineName) || s.lineName); o.text = "Links = inhalen (korter), rechts = vieren (langer). Tot nu bewogen: " + (s.moved > 0 ? "+" : "") + s.moved + " mm volgens de kist.";
+        o.knob = { L: "inhalen (korter)", R: "vieren (langer)", P: "richting van deze lier omkeren (ze vraagt het eerst)", H: "andere lier" }; break;
+      case "winchrun": o.title = (tr(s.lineName) || s.lineName); o.text = "De lier blijft " + (s.dir === "in" ? "opwinden" : "vieren") + ". Eén tik op om het even welke knop stopt haar.";
+        o.knob = { L: "stop", R: "stop", P: "stop", H: "stop" }; break;
       case "menu":
         o.title = "Menu: " + (tr(s.title) || s.title);
         o.text = s.sel >= 0 ? "Gekozen regel: " + (tr(s.items[s.sel]) || s.items[s.sel]) + " (" + (s.sel + 1) + " van " + s.items.length + ")." : "";
@@ -898,6 +934,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
       case "yesno": {
         let q = YESNO[s.title];
         if (s.title === "Tighten at start") q = /^is ON/.test(s.line1) ? "Spannen bij elke start staat AAN. Aan laten?" : "Spannen bij elke start staat UIT. Aanzetten?";
+        if (s.title === "Tighten lines") q = /^wind all 8/.test(s.line1) ? "Je stopt met winden met de hand. Alle 8 lijnen nu opwinden en spannen op het blokje?" : "De richtingstest is klaar. Nu meteen alle lijnen spannen op het blokje?";
         o.title = tr(s.title) || s.title; o.text = (q || s.title + " – " + s.line1) + " Nu staat " + (s.yes ? "JA" : "NEE") + " gekozen.";
         o.knob = { L: "JA kiezen", R: "NEE kiezen", P: "bevestigen" }; break; }
       case "message": {
@@ -921,7 +958,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
 
 </script>
 <script>/* js/sim-fw.js */
-/* Ocean Motion – Demo-kist: bootst de schermen en het knopgedrag van firmware 6.4.0 na.
+/* Ocean Motion – Demo-kist: bootst de schermen en het knopgedrag van firmware 6.4.4 na.
    Geschreven naast main.cpp / ui.cpp / ble.cpp: zelfde functies, zelfde teksten, zelfde volgorde, zelfde wachttijden.
    Niet uit de broncode bekend en dus VERZONNEN voor de demo: de namen van de boeien en vaste zeeën (config.h),
    de standaard rusthoogte, de update-adressen en hoe lang een beweging duurt (motion.cpp).
@@ -941,7 +978,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     this.onNotify = opts.onNotify || function () {};
     this.speed = opts.speed || 1;                 /* 1 = echte tijd; 4 = vier keer sneller */
     this.scenario = opts.scenario || "normal";    /* normal | first | powerloss */
-    this.version = "6.4.0";
+    this.version = "6.4.4";
     this.S = { buoy: 0, brightness: 70, restZ: 60, heading: 0, dirSign: [1, 1, 1, 1, 1, 1, 1, 1], calibrated: true, gain: 1.0,
                online: false, replaySpr: 1800, tightenEveryStart: false };
     /* lieren: factor = werkelijke weg per gevraagde mm; wired = -1 als de motor verkeerd om draait bij "in" */
@@ -953,7 +990,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     if (opts.S) Object.assign(this.S, opts.S);
     this.recordings = ["Westhinder 14-11", "Westhinder 02-12 24h"];
     this.replayName = ""; this.sea = { hs: BUOY_SEA[0][0], tp: BUOY_SEA[0][1] };
-    this.parked = false; this.seaEnabled = false; this.motionSubs = []; this.eventSubs = [];
+    this.parked = false; this.seaEnabled = false; this.userPaused = true; this.motionSubs = []; this.eventSubs = [];
     this.enc = 0; this.encLast = 0; this.shortEvt = false; this.longEvt = false;
     this.dead = true; this.connected = false; this.resend = false; this.last = ""; this.mirrorLast = null;
     this.external = opts.external || null;         /* {sea(): {name,hs,tp}|null} – de volledige demo-kist kan de zee opleggen */
@@ -1005,7 +1042,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   P.status = function () {
     const ext = this.external && this.external.sea && this.external.sea();
     const name = ext ? ext.name : (this.replayName || BUOYS[this.S.buoy]), sea = ext || this.sea;
-    this.mirror("PLAYING: " + name + "\nwave " + fmt(sea.hs, 1) + " m, period " + fmt(sea.tp, 0) + " s");
+    this.mirror("PLAYING: " + name + "\nwave " + fmt(sea.hs, 1) + " m, period " + fmt(sea.tp, 0) + " s" + (this.userPaused ? "\nPAUSED - press = play" : ""));
   };
   P.menu = function (title, items, sel) { let m = "MENU: " + title; items.forEach((it, i) => { m += "\n" + (i === sel ? "  --> " : "      ") + it; }); this.mirror(m); };
   P.valueEdit = function (title, value, hint) { this.mirror("SET: " + title + "\n  " + value + "\n" + hint); };
@@ -1109,7 +1146,69 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     this.message("Almost there", "take the block away", "then press");
     await this.waitPress();
     await this.delay(800);
-    this.parked = false; this.seaEnabled = true;
+    this.parked = false; this.userPaused = true; this.seaEnabled = false;     /* 6.4.4: wacht in rust op play */
+  };
+  /* 6.4.4: één lier met de hand winden (main.cpp winchByHand) */
+  P.flushKnob = async function () { await this.delay(50); this.takePress(); this.takeLongPress(); this.takeDelta(); };
+  P.zeroOnBlock = function () { this.winch.forEach(w => { w.out = 0; }); this.emit({ type: "tightened", slack: this.winch.map(() => false) }); };
+  P.winchByHand = async function () {
+    const S = this.S, STEPS = [5, 25, 100, 0]; this.seaEnabled = false; await this.delay(30);
+    let w = 0;
+    const selScr = () => this.message("Winch " + (w + 1) + "  dir " + (S.dirSign[w] > 0 ? "+" : "-"), LINE_NAME[w], "press=take  1 s=done");
+    const stepTxt = si => STEPS[si] ? "step " + STEPS[si] + " mm" : "keeps winding";
+    for (;;) {
+      let done = false;
+      await this.flushKnob(); selScr();
+      for (;;) {
+        const d = this.takeDelta();
+        if (d) { w = ((w + (d > 0 ? 1 : -1)) % 8 + 8) % 8; selScr(); }
+        if (this.takeLongPress()) { this.takePress(); done = true; break; }
+        if (this.takePress()) break;
+        await this.tick();
+      }
+      if (done) {
+        if (await this.askYesNo("Tighten lines", "wind all 8 in now?")) {
+          this.message("Tighten lines", "slide the block", "under the buoy, press"); await this.flushKnob(); await this.waitPress();
+          await this.tightenAll(); await this.liftOffBlock(); return;
+        }
+        if (await this.askYesNo("Taut on block?", "use this as zero")) { this.zeroOnBlock(); await this.liftOffBlock(); return; }
+        continue;
+      }
+      let si = 0, back = false;
+      await this.flushKnob(); this.message(LINE_NAME[w], stepTxt(si), "turn=change  press=ok");
+      for (;;) {
+        const d = this.takeDelta();
+        if (d) { si = ((si + (d > 0 ? 1 : -1)) % 4 + 4) % 4; this.message(LINE_NAME[w], stepTxt(si), "turn=change  press=ok"); }
+        if (this.takeLongPress()) { this.takePress(); back = true; break; }
+        if (this.takePress()) break;
+        await this.tick();
+      }
+      if (back) continue;
+      const stepMm = STEPS[si]; let total = 0;
+      const jogScr = () => this.message(LINE_NAME[w], "left=in  right=out", "moved " + (total >= 0 ? "+" : "") + total + " mm");
+      await this.flushKnob(); jogScr();
+      for (;;) {
+        let d = this.takeDelta();
+        if (d) {
+          d = d > 0 ? 1 : -1;
+          if (stepMm) { await this.jog(w, stepMm * d, stepMm > 5 ? 20 : 10); total += stepMm * d; }
+          else {
+            this.message(LINE_NAME[w], d < 0 ? "winding IN ..." : "paying OUT ...", "any tap = stop");
+            let mm = 0;
+            while (mm < 2500) { if (this.takeDelta() || this.takePress() || this.takeLongPress()) break; this.moveWinch(w, 2.5 * d, 25); mm += 2.5; await this.delay(100); }
+            await this.delay(100); this.takePress(); this.takeLongPress();
+            total += Math.round(mm) * d;
+          }
+          this.takeDelta(); jogScr();
+        }
+        if (this.takeLongPress()) { this.takePress(); break; }
+        if (this.takePress()) {
+          if (await this.askYesNo("Flip direction", "of this winch?")) { S.dirSign[w] = -S.dirSign[w]; this.emit({ type: "directions", dirSign: S.dirSign.slice() }); }
+          await this.flushKnob(); jogScr();
+        }
+        await this.tick();
+      }
+    }
   };
   P.serviceMode = async function () {
     this.seaEnabled = false; await this.delay(50);
@@ -1187,22 +1286,26 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
                 this.message("Slack lines", "30 mm paid out", "press when done"); await this.waitPress();
                 await this.tightenAll(); await this.liftOffBlock(); break;
         case 7: this.message("Motor directions", "press = start", "hold 1 s = back"); if (!(await this.waitPressOrBack())) break;
-                await this.learnDirections(); await this.tightenAll(); await this.liftOffBlock(); break;
-        case 8: await this.serviceMode(); break;
-        case 9: this.message("Wi-Fi", "forgotten", "restarting..."); await this.delay(1500); throw { restart: true };
-        case 10: this.message("Online", "connecting...", ""); await this.delay(3000); this.message("No Wi-Fi", "staying offline", ""); await this.delay(1500); break;
-        case 11: await this.replayMenu(); break;
-        case 12: await this.replaySpeedMenu(); break;
-        case 13: await this.saveThisSea(false); break;
-        case 14: await this.saveThisSea(true); break;
-        case 15: await this.deleteRecording(); break;
-        case 16: S.tightenEveryStart = await this.askYesNo("Tighten at start", S.tightenEveryStart ? "is ON. Keep it on?" : "is OFF. Turn it on?"); break;
-        case 17: await this.parkNow("switch off now,", "or press to go on"); await this.waitPress(); break;
-        case 18: await this.updateFirmware(); break;
+                await this.learnDirections();
+                if (await this.askYesNo("Tighten lines", "now?")) { await this.tightenAll(); await this.liftOffBlock(); }   /* 6.4.4: spannen is een keuze */
+                break;
+        case 8: await this.winchByHand(); break;
+        case 9: await this.serviceMode(); break;
+        case 10: this.message("Wi-Fi", "forgotten", "restarting..."); await this.delay(1500); throw { restart: true };
+        case 11: this.message("Online", "connecting...", ""); await this.delay(3000); this.message("No Wi-Fi", "staying offline", ""); await this.delay(1500); break;
+        case 12: await this.replayMenu(); break;
+        case 13: await this.replaySpeedMenu(); break;
+        case 14: await this.saveThisSea(false); break;
+        case 15: await this.saveThisSea(true); break;
+        case 16: await this.deleteRecording(); break;
+        case 17: S.tightenEveryStart = await this.askYesNo("Tighten at start", S.tightenEveryStart ? "is ON. Keep it on?" : "is OFF. Turn it on?"); break;
+        case 18: await this.parkNow("switch off now,", "or press to go on"); await this.waitPress(); break;
+        case 19: await this.updateFirmware(); break;
       }
       this.emit({ type: "settings", S: Object.assign({}, S) });
     }
-    this.parked = false; this.seaEnabled = true;
+    this.parked = false; this.seaEnabled = !this.userPaused;      /* 6.4.4: zoals het was vóór het menu */
+    await this.flushKnob();
   };
 
   /* ---------- setup() en loop() ---------- */
@@ -1221,8 +1324,10 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
           this.message("Tighten lines", "slide the block", "under the buoy, press"); await this.waitPress();
           await this.tightenAll(); await this.liftOffBlock();
         }
-        this.seaEnabled = true;
+        this.userPaused = true; this.seaEnabled = false;          /* 6.4.4: start in pauze, korte druk = play */
+        await this.flushKnob();
         for (;;) {
+          if (this.takePress()) { this.userPaused = !this.userPaused; this.parked = false; this.seaEnabled = !this.userPaused; this.emit({ type: "play", paused: this.userPaused }); }
           if (this.takeLongPress()) { await this.settingsMenu(); continue; }
           if (this.takeDelta() !== 0) { await this.chooseBuoy(); }
           this.status();
@@ -1579,7 +1684,8 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
 /* Ocean Motion – één plek waar de app met de kist praat (OM.Box).
    De schermen roepen alleen de functies hieronder aan. Er zijn twee uitvoeringen:
      SimBox  = de volledige Demo-kist: kent ALLE opdrachten (zoals de firmware met protocol v2 ze moet kennen).
-     RealBox = de echte kist met firmware 6.4.0: alleen wat via de knop op afstand (protocol v1) kan.
+     RealBox = de echte kist met firmware 6.4.4: alleen wat via de knop op afstand (protocol v1) kan.
+               Lieren bewegen en omkeren gaat via het menu "Winch by hand" van de kist; wat daar gebeurt, staat in de kist zelf.
    Wat de echte kist nog niet kan, geeft {ok:false, nyi:true}: het scherm toont dan "nog niet in de kist (firmware volgt)".
    Alle functies geven een Promise van {ok:true, ...} of {ok:false, err:"..."}. */
 (function (OM) {
@@ -1595,7 +1701,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     MOODS: [["Smooth",.4,.8,9,13,"lange, trage deining"],["Chill",.8,1.3,7,10,"rustig wiegen"],["Mellow",1.2,1.8,6,8,"gelijkmatig en zacht"],["Wild",2.2,3.5,5,7,"kort, steil en druk"],["Heavy",3.5,5.5,11,15,"hoog en traag"]],
     PRESETS: [["Kalm",0.3,4.0,220],["Deining",1.6,11.0,280],["Storm",4.5,9.5,300]],
     /* harde grenzen (ontwerp v1.2 en v1.5); de firmware moet ze zelf ook bewaken */
-    LIM: { run:[50,200], hold:[30,100], spd:[5,60], tilt:[0,20], heave:[0,40], sway:[0,10], yaw:[0,3], pz:[300,380], pin:[0,20], scale:[5,40], rest:[45,75], bright:[5,100], heading:[0,345], gain:[0.3,1.5], jog:20 },
+    LIM: { run:[50,200], hold:[30,100], spd:[5,60], tilt:[0,20], heave:[0,40], sway:[0,10], yaw:[0,3], pz:[300,380], pin:[0,20], scale:[5,40], rest:[45,75], bright:[5,100], heading:[0,345], gain:[0.3,1.5], jog:100 },
     REC_MAX: 24, LIB_MAX: 200, NYI
   };
   const { BUOYS, MOODS, PRESETS, LIM } = DATA;
@@ -1653,11 +1759,18 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
         case "jog": {
           if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" };
           if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
-          if (!Number.isFinite(c.mm) || Math.abs(c.mm) > LIM.jog) return { ok: false, err: "hoogstens 20 mm per keer" };
+          if (!Number.isFinite(c.mm) || Math.abs(c.mm) > LIM.jog) return { ok: false, err: "hoogstens 100 mm per keer" };
           const w = world.winch[c.n], actual = c.mm * world.dirSign[c.n] * w.wired * w.factor; w.out += actual; s.pos[c.n] += c.mm;
           event({ type: "motion", n: c.n, mm: actual, ms: Math.abs(c.mm) / 10 * 1000 });
           return { ok: true, ms: Math.abs(c.mm) / 10 * 1000 }; }
         case "dir_set": if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" }; world.dirSign[c.n] = c.sign < 0 ? -1 : 1; return { ok: true };
+        case "dir_get": return { ok: true, dir: world.dirSign.slice() };
+        case "wind": { if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" }; if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
+          this.windStop(); const w = world.winch[c.n], d = c.dir === "in" ? -1 : 1; s.winding = { n: c.n, dir: c.dir, mm: 0 };
+          this._wind = setInterval(() => { const a = 2.5 * d * world.dirSign[c.n] * w.wired * w.factor; w.out += a; s.pos[c.n] += 2.5 * d; s.winding.mm += 2.5; event({ type: "motion", n: c.n, mm: a, ms: 100 }); if (s.winding.mm >= 2500) this.windStop(); emit(); }, 100);
+          return { ok: true }; }
+        case "wind_stop": { const m = s.winding ? s.winding.mm * (s.winding.dir === "in" ? -1 : 1) : 0; this.windStop(); return { ok: true, moved: Math.round(m) }; }
+        case "winch_done": this.windStop(); if (c.mode === "tighten" || c.mode === "zero") world.winch.forEach(w => { w.out = 0; }); return { ok: true };
         case "screen_set": Object.assign(s.scr, c.v); return { ok: true };
         case "scale_auto": s.autoScale = !!c.v; return { ok: true };
         case "settings_get": return { ok: true, v: Object.assign({}, s.set) };
@@ -1679,6 +1792,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
         default: return { ok: false, err: "onbekende opdracht" };
       }
     },
+    windStop() { if (this._wind) { clearInterval(this._wind); this._wind = null; } this.st.winding = null; },
     /* de "echte" knop van de demo-kist, voor de knoptest */
     physKnob(kind) { const t = this.st.test; if (!t || t.type !== "knob") return; if (kind === "L" || kind === "R") t.turns += kind === "R" ? 1 : -1; else if (kind === "P") t.presses++; else t.longs++; t.last = kind; emit(); }
   };
@@ -1703,7 +1817,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
       recs: null, lib: null, boxBuoys: null, boxPresets: null, auto: null, sleep: { timer: null, night: null, from: null, to: null }, log: null, clock: null, rssi: null, heap: null, reset: null, phones: null, test: null, busy: "" };
   }
   /* wat 6.4.0 kan, en hoe: "knop" = reeks met de knop op afstand; "stap" = via het begeleide scherm Afstellen */
-  const REAL_HOW = { status: "scherm", park: "knop", play: "knop", bright: "knop", rest: "knop", heading: "knop", gain: "knop", tight_start: "knop",
+  const REAL_HOW = { status: "scherm", park: "knop", play: "knop", pause: "knop", jog: "knop", wind: "knop", wind_stop: "knop", dir_set: "knop", dir_get: "knop", winch_done: "knop", bright: "knop", rest: "knop", heading: "knop", gain: "knop", tight_start: "knop",
     tighten: "stap", directions: "stap", slack: "stap", box_buoys: "knop", box_buoy: "knop", box_presets: "knop", box_preset: "knop", box_recs: "knop", box_rec_play: "knop", box_rec_delete: "knop",
     box_save: "knop", box_speed: "knop", box_last: "knop", box_history: "knop", wifi_update: "knop", close_menu: "knop" };
   const KNOB_FLOW = { tighten: 1, directions: 1, slack: 1, close_menu: 1 };
@@ -1713,7 +1827,10 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     fromScreen(s) {
       const st = this.st;
       if (s.kind === "splash") st.fw = s.version;
-      if (s.kind === "playing") { st.state = "live"; st.label = s.buoy; st.hs = s.hs; st.tp = s.tp; }
+      st.winchOpen = s.kind === "winchsel" || s.kind === "winchstep" || s.kind === "winchjog" || s.kind === "winchrun";
+      st.winding = s.kind === "winchrun" ? { n: s.lineIndex, dir: s.dir } : null;
+      if (s.kind === "winchsel") st.dirSign[s.lineIndex] = s.sign;
+      if (s.kind === "playing") { st.state = s.paused ? "paused" : "live"; st.label = s.buoy; st.hs = s.hs; st.tp = s.tp; }
       else if (s.kind === "message" && s.id === "parked") st.state = "parked";
       else if (s.kind === "message" && s.id === "too_warm") st.state = "hot";
       else if (s.kind === "menu") st.state = "menu";
@@ -1731,6 +1848,40 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
       if (c.cmd === "status") return { ok: true, status: this.st };
       const st = this.st, K = Knob;
       const inMenu = async (item, body) => { await K.gotoMain(item); const r = await body(); return r; };
+      /* naar het scherm "kies een lier" van Winch by hand, vanwaar de kist ook staat */
+      const winchSel = async () => {
+        let s = await K.refresh();
+        if (s.kind === "winchrun") { await K.send("P"); s = await K.waitFor(x => x.kind === "winchjog", 6000, "De lier stopte niet"); }
+        if (s.kind === "winchjog" || s.kind === "winchstep") { await K.send("H"); s = await K.waitFor(x => x.kind === "winchsel", 6000, "De kist ging niet terug naar de keuze van de lier"); }
+        if (s.kind !== "winchsel") {
+          if (s.kind === "playing" || s.kind === "menu") { await K.gotoMain("Winch by hand"); s = await K.waitFor(x => x.kind === "winchsel", 8000, "“Winch by hand” ging niet open. Dat vraagt firmware 6.4.4 of nieuwer"); }
+          else throw new K.KnobError("De kist is ergens mee bezig. Maak dat eerst af onder Bedienen", s);
+        }
+        return s;
+      };
+      /* lier n klaarzetten op het beweegscherm met de gevraagde stap (5, 25, 100, 0 = blijven winden; null = om het even) */
+      const winch = async (n, step) => {
+        let s = K.screen;
+        if (s.kind === "winchjog" && s.lineIndex === n && (step == null || st.winchStep === step)) return s;
+        s = await winchSel();
+        let guard = 12;
+        while (s.lineIndex !== n) {
+          if (--guard < 0) throw new K.KnobError("De keuze van de lier volgt de knop niet", s);
+          const cur = s.n, right = ((n - s.lineIndex + 8) % 8) <= 4; await K.send(right ? "R" : "L");
+          s = await K.waitFor(x => x.kind !== "winchsel" || x.n !== cur, 5000, "De keuze van de lier bewoog niet");
+          if (s.kind !== "winchsel") throw new K.KnobError("De kist verliet de keuze van de lier onverwacht", s);
+        }
+        await K.send("P"); s = await K.waitFor(x => x.kind === "winchstep" && x.lineIndex === n, 6000, "De kist vroeg de stap niet");
+        const want = step == null ? 5 : step; guard = 6;
+        while (s.step !== want) {
+          if (--guard < 0) throw new K.KnobError("De stap volgt de knop niet", s);
+          const cur = s.step; await K.send("R");
+          s = await K.waitFor(x => x.kind !== "winchstep" || x.step !== cur, 5000, "De stap veranderde niet");
+          if (s.kind !== "winchstep") throw new K.KnobError("De kist verliet de keuze van de stap onverwacht", s);
+        }
+        await K.send("P"); st.winchStep = want;
+        return K.waitFor(x => x.kind === "winchjog" && x.lineIndex === n, 6000, "De kist kwam niet op het lierscherm");
+      };
       const backToSea = async () => { await K.waitFor(s => s.kind === "menu" || s.kind === "playing", 30000, "De kist kwam niet terug in het menu"); await K.closeMenu(); };
       try {
         const out = await K.run(c.label || c.cmd, async () => {
@@ -1740,7 +1891,47 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
             case "play": { let s = await K.refresh();
               if (s.kind === "message" && s.id === "parked" && s.line1 === "switch off now,") { await K.send("P"); s = await K.waitFor(x => x.kind === "menu" || x.kind === "playing", 8000, "De kist ging niet verder"); }
               if (s.kind === "menu") s = await K.closeMenu();
-              if (s.kind !== "playing") throw new K.KnobError("De kist speelt nog niet", s); return {}; }
+              if (s.kind !== "playing") throw new K.KnobError("De kist speelt nog niet", s);
+              /* firmware 6.4.4: de zee start nooit vanzelf; een korte druk op het speelscherm = play */
+              if (s.paused) { await K.send("P"); await K.waitFor(x => x.kind === "playing" && !x.paused, 6000, "De kist bleef in pauze"); }
+              return {}; }
+            case "pause": { let s = await K.refresh();
+              if (s.kind !== "playing") throw new K.KnobError("Pauzeren kan alleen op het speelscherm", s);
+              if (!s.paused) { await K.send("P"); await K.waitFor(x => x.kind === "playing" && x.paused, 6000, "De kist ging niet in pauze. Dat vraagt firmware 6.4.4 of nieuwer"); }
+              return {}; }
+            case "jog": { const mm = Math.abs(c.mm);
+              if ([5, 25, 100].indexOf(mm) < 0) throw new K.KnobError("De kist beweegt een lier per 5, 25 of 100 mm", K.screen);
+              let s = await winch(c.n, mm); const cur = s.moved;
+              await K.send(c.mm < 0 ? "L" : "R");
+              s = await K.waitFor(x => x.kind !== "winchjog" || x.moved !== cur, mm * 100 + 12000, "De lier meldde geen beweging");
+              if (s.kind !== "winchjog") throw new K.KnobError("De kist verliet het lierscherm onverwacht", s);
+              event({ type: "motion", n: c.n, mm: s.moved - cur, ms: mm / (mm > 5 ? 20 : 10) * 1000 });
+              return { ms: 600, moved: s.moved - cur, total: s.moved }; }
+            case "wind": { await winch(c.n, 0); await K.send(c.dir === "in" ? "L" : "R");
+              await K.waitFor(x => x.kind === "winchrun", 5000, "De lier begon niet te winden"); return {}; }
+            case "wind_stop": { let s = await K.refresh(); if (s.kind !== "winchrun") return { moved: s.kind === "winchjog" ? s.moved : 0 };
+              await K.send("P"); s = await K.waitFor(x => x.kind === "winchjog", 6000, "De lier stopte niet"); return { moved: s.moved }; }
+            case "dir_set": { const want = c.sign < 0 ? -1 : 1;
+              await winch(c.n, null);
+              if (st.dirSign[c.n] === want) return { same: true };
+              await K.send("P"); await K.waitFor(x => x.kind === "yesno" && x.title === "Flip direction", 6000, "De vraag om de richting om te keren kwam niet");
+              await K.answer(true); await K.waitFor(x => x.kind === "winchjog", 6000, "De kist kwam niet terug op het lierscherm");
+              st.dirSign[c.n] = want;
+              /* nalezen wat de kist bewaard heeft: terug naar de keuze van de lier, daar staat het teken */
+              await K.send("H"); const v = await K.waitFor(x => x.kind === "winchsel", 6000, "De kist toonde de keuze van de lier niet");
+              if (v.lineIndex === c.n && v.sign !== want) throw new K.KnobError("De kist bewaarde de nieuwe richting niet", v);
+              return { saved: v.lineIndex === c.n }; }
+            case "dir_get": { let s = await winchSel();
+              for (let i = 0; i < 8; i++) { st.dirSign[s.lineIndex] = s.sign; const cur = s.n; await K.send("R"); s = await K.waitFor(x => x.kind !== "winchsel" || x.n !== cur, 5000, "De keuze van de lier bewoog niet"); if (s.kind !== "winchsel") throw new K.KnobError("De kist verliet de keuze van de lier", s); }
+              return { dir: st.dirSign.slice() }; }
+            case "winch_done": { let s = await K.refresh();
+              if (!(s.kind === "winchsel" || s.kind === "winchstep" || s.kind === "winchjog" || s.kind === "winchrun")) return { closed: true };
+              s = await winchSel(); await K.send("H");
+              await K.waitFor(x => x.kind === "yesno" && x.title === "Tighten lines", 6000, "De vraag om te spannen kwam niet");
+              if (c.mode === "tighten") { await K.answer(true); await K.waitFor(x => x.kind === "message" && x.id === "tighten_slide", 6000, "De kist begon niet aan het spannen"); return {}; }
+              await K.answer(false); await K.waitFor(x => x.kind === "yesno" && x.title === "Taut on block?", 6000, "De vraag over het nulpunt kwam niet");
+              if (c.mode === "zero") { await K.answer(true); await K.waitFor(x => x.kind === "message" && x.id === "almost", 30000, "De kist tilde de boei niet van het blokje"); return {}; }
+              await K.answer(false); await K.waitFor(x => x.kind === "winchsel", 6000, "De kist kwam niet terug bij de lieren"); return { stayed: true }; }
             case "bright": case "rest": case "heading": case "gain": {
               const M = { bright: ["Brightness", 5], rest: ["Rest height", 1], heading: ["Display faces", 15], gain: ["Motion gain", 0.05] }[c.cmd];
               await K.gotoMain(M[0]); const v = await K.setValue(M[0], c.v, M[1]); st[c.cmd] = v; await backToSea(); return { v }; }
@@ -1843,7 +2034,9 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     settingsGet() { return this.exec({ cmd: "settings_get" }); }, settingsSet(v) { return this.exec({ cmd: "settings_set", v }); },
     reboot() { return this.exec({ cmd: "reboot" }); }, pair(code) { return this.exec({ cmd: "pair", code }); },
     /* service en tests */
-    jog(n, mm) { return this.exec({ cmd: "jog", n, mm }); }, setDirection(n, sign) { return this.exec({ cmd: "dir_set", n, sign }); },
+    jog(n, mm) { return this.exec({ cmd: "jog", n, mm, label: "lier " + (n + 1) + " bewegen" }); }, setDirection(n, sign) { return this.exec({ cmd: "dir_set", n, sign, label: "richting van lier " + (n + 1) }); },
+    wind(n, dir) { return this.exec({ cmd: "wind", n, dir, label: "lier " + (n + 1) + " blijven winden" }); }, windStop() { return this.exec({ cmd: "wind_stop", label: "lier stoppen" }); },
+    readDirections() { return this.exec({ cmd: "dir_get", label: "richtingen uit de kist lezen" }); }, winchDone(mode) { return this.exec({ cmd: "winch_done", mode, label: "lieren afsluiten" }); },
     testDisplay() { return this.exec({ cmd: "test_display" }); }, testKnob(on) { return this.exec({ cmd: "test_knob", on }); }, testFan() { return this.exec({ cmd: "test_fan" }); },
     /* updates */
     otaDone(ver) { return this.exec({ cmd: "ota_done", ver }); },
@@ -1917,6 +2110,12 @@ function show(t){if(!TABS.includes(t))t="bedien";TABS.forEach(x=>{$("v-"+x).hidd
 function go(t){if(location.hash.slice(1)!==t)location.hash=t;show(t)}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>go(b.dataset.tab)));
 window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+/* ---------- Scherm van de telefoon wakker houden onder Bedienen en Afstellen (als het toestel dat toelaat) ---------- */
+let wakeLock=null;
+async function keepAwake(){const want=(curTab==="bedien"||curTab==="afstel")&&OM.Link.state==="connected"&&document.visibilityState==="visible";
+  try{if(want&&!wakeLock&&navigator.wakeLock){wakeLock=await navigator.wakeLock.request("screen");wakeLock.addEventListener("release",()=>{wakeLock=null})}
+      else if(!want&&wakeLock){const w=wakeLock;wakeLock=null;await w.release()}}catch(e){wakeLock=null}}
+window.addEventListener("hashchange",()=>setTimeout(keepAwake,0));document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>setTimeout(keepAwake,0)));document.addEventListener("visibilitychange",keepAwake);OM.Link.onState(keepAwake);
 function kistShow(k){kistSub=k;document.querySelectorAll("#kistSeg button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.k===k)));["onderhoud","service","updates"].forEach(q=>{$("k-"+q).hidden=q!==kistSub})}
 document.querySelectorAll("#kistSeg button").forEach(b=>b.onclick=()=>kistShow(b.dataset.k));
 
@@ -1931,7 +2130,7 @@ function render(s){
   $("connDot").className="dot "+(L.state==="connecting"?"d-wait":R?"d-on":"d-demo");
   $("connTxt").textContent=L.state==="connecting"?"Zoeken…":R?(L.deviceName||"Kist verbonden"):"Demo-kist";
   $("modeStrip").className="strip "+(R?"s-real":"s-demo");
-  $("modeStrip").textContent=R?"Verbonden met je echte kist. Firmware 6.4.0: de app werkt via de knop op afstand. Niet getest op de echte kist.":"Demo-kist: alles hier is een voorbeeld. Er gaat niets naar je echte kist.";
+  $("modeStrip").textContent=R?"Verbonden met je echte kist"+(s.fw?" (firmware "+s.fw+")":"")+". De app werkt via de knop op afstand. Lieren en play/pauze vragen firmware 6.4.4. Niet getest op de echte kist: lieren en play/pauze.":"Demo-kist: alles hier is een voorbeeld. Er gaat niets naar je echte kist.";
   $("demoNote").textContent=R?"Wat grijs is met “nog niet in de kist”, vraagt nieuwe firmware (protocol v2). De rest gaat via de knop op afstand: de app draait zelf door het menu van de kist.":"Je kijkt naar de demo-kist. Alle waarden zijn voorbeelden, geen metingen. Je kan alles uitproberen. Verbind bovenaan met je echte kist.";
   /* Zee */
   $("buoyName").textContent=s.label||(R?"Je kist":"–");
@@ -1939,12 +2138,12 @@ function render(s){
   p.className="pill "+(hot?"hot":s.state==="live"?"live":s.state==="paused"||s.state==="menu"||s.state==="busy"?"pause":"");
   p.textContent=hot?"te warm":s.state==="paused"?"gepauzeerd":s.state==="sleep"?"slaapt":s.state==="parked"?"geparkeerd":s.state==="menu"?"menu open, de boei wacht":s.state==="busy"?"bezig, kijk onder Bedienen":s.state==="unknown"?"nog geen bericht":R?"speelt":(s.mode==="live"?"voorbeeld · live":s.mode==="lib"?"voorbeeld · uit het geheugen":s.mode==="preset"?"vaste zee":s.mode==="mood"?"sfeer":"voorbeeld · opname");
   $("zeeLead").textContent=s.state==="sleep"?"Je boei slaapt. Draai aan de knop om haar te wekken.":s.state==="parked"?"Je boei hangt stil op haar rusthoogte.":s.state==="paused"?"Je boei wacht even, de lijnen blijven gespannen.":s.state==="menu"?"Het menu van de kist staat open. De boei wacht tot het dicht is.":s.state==="busy"?"De kist is ergens mee bezig.":s.state==="unknown"?"De kist heeft nog niets gestuurd.":R?"Deze zee meldt je kist op haar scherm.":s.mode==="live"?"Je boei beweegt mee met deze zee.":s.mode==="preset"?"Je boei speelt een vaste zee.":s.mode==="mood"?"Je boei speelt een sfeer. Dit is geen meting.":"Je boei speelt een zee uit haar geheugen.";
-  $("srcLine").textContent=R?"Naam, golfhoogte en periode komen van het scherm van de kist. Richting, ouderdom en bron stuurt firmware 6.4.0 nog niet door.":s.mode==="live"?("voorbeeld: meting van "+Math.round(s.age)+" min geleden, "+DATA_TXT[s.data]):s.mode==="lib"?("een lus van ongeveer 30 minuten"+(s.auto?", daarna zacht naar de volgende boei":"")):s.mode==="preset"?"geen meting, altijd dezelfde zee":s.mode==="mood"?"sfeer: een verzonnen zee die langzaam verandert en de hele ruimte tussen de palen gebruikt":(s.speed==1?"in echte tijd":s.speed+" × sneller");
+  $("srcLine").textContent=R?"Naam, golfhoogte en periode komen van het scherm van de kist. Richting, ouderdom en bron stuurt de firmware nog niet door.":s.mode==="live"?("voorbeeld: meting van "+Math.round(s.age)+" min geleden, "+DATA_TXT[s.data]):s.mode==="lib"?("een lus van ongeveer 30 minuten"+(s.auto?", daarna zacht naar de volgende boei":"")):s.mode==="preset"?"geen meting, altijd dezelfde zee":s.mode==="mood"?"sfeer: een verzonnen zee die langzaam verandert en de hele ruimte tussen de palen gebruikt":(s.speed==1?"in echte tijd":s.speed+" × sneller");
   $("fHs").textContent=nl(s.hs);$("fTp").textContent=nl(s.tp,R?0:1);$("fDir").textContent=s.dir==null?"–":Math.round(s.dir)+"°";$("dirArrow").style.visibility=s.dir==null?"hidden":"visible";$("dirArrow").style.transform="rotate("+((s.dir||0)+180)+"deg)";tint();
   {const has=s.tp!=null,Lw=has?9.81*s.tp*s.tp/(2*Math.PI):null,c=has?Lw/s.tp*3.6:null;$("fLen").textContent=has?Math.round(Lw)+" m":"–";$("fSpd").textContent=has?Math.round(c)+" km/u":"–";
    $("mSea").textContent=s.label||"–";$("mHsTp").textContent=nl(s.hs)+" m · "+nl(s.tp)+" s";$("mLen").textContent=has?Math.round(Lw)+" m · "+Math.round(c)+" km/u":"–";
    const e=effScale(s,s.hs||1),known=s.set.scale!=null;
-   $("mScale").textContent=known?"1 m zee = "+nl(e,0)+" mm"+(s.autoScale||s.mode==="mood"?" (vanzelf)":""):"– (firmware 6.4.0 meldt dit niet)";$("mScaleS").textContent=known?"1 m zee = "+nl(e*.4,0)+" mm":"–";$("mLimH").textContent=s.set.heave==null?"–":s.set.heave+" mm";
+   $("mScale").textContent=known?"1 m zee = "+nl(e,0)+" mm"+(s.autoScale||s.mode==="mood"?" (vanzelf)":""):"– (de firmware meldt dit niet)";$("mScaleS").textContent=known?"1 m zee = "+nl(e*.4,0)+" mm":"–";$("mLimH").textContent=s.set.heave==null?"–":s.set.heave+" mm";
    $("scaleTxt").textContent="1 m zee = "+nl(e,0)+" mm";if(known)$("scaleR").value=s.set.scale;$("scaleR").disabled=!!(s.autoScale||s.mode==="mood");$("scaleAuto").checked=!!s.autoScale;
    document.querySelectorAll("[data-sc]").forEach(b=>{b.setAttribute("aria-pressed",String(!(s.autoScale||s.mode==="mood")&&+b.dataset.sc===s.set.scale));b.disabled=!!(s.autoScale||s.mode==="mood")});
    document.querySelectorAll("[data-mood]").forEach(b=>b.setAttribute("aria-pressed",String(s.mode==="mood"&&+b.dataset.mood===s.mood)));
@@ -1954,7 +2153,7 @@ function render(s){
    $("mqNote").textContent=R?"Dit is een tekening: de app rekent de beweging zelf uit de golfhoogte en periode die de kist meldt. De echte stand van je boei stuurt de kist nog niet door.":"Een tekening op de demo-kist: berekend, niet gemeten."}
   /* knoppen op Zee */
   {const w=$("playWrap"),b=$("playBtn");
-   if(R){const stopped=s.state==="parked"||s.state==="menu";w.dataset.need=stopped?"play":"pause";b.textContent=stopped?"Laat weer spelen":"Even pauzeren"}
+   if(R){const stopped=s.state==="parked"||s.state==="menu"||s.state==="paused";w.dataset.need=stopped?"play":"pause";b.textContent=stopped?"Laat weer spelen":"Even pauzeren"}
    else{w.dataset.need="pause";b.textContent=s.state==="live"?"Even pauzeren":(s.state==="parked"?"Weer starten":s.state==="sleep"?"Wakker maken":"Verder spelen")}}
   $("parkBtn").disabled=s.state==="parked";$("sleepBtn").disabled=s.state==="sleep"||s.state==="parked";
   /* Kist */
@@ -1962,7 +2161,7 @@ function render(s){
   setIf($("sleepTimer"),s.sleep.timer);$("sleepNight").checked=!!s.sleep.night;setIf($("sleepFrom"),s.sleep.from);setIf($("sleepTo"),s.sleep.to);
   const tTxt=s.temp==null?"–":nl(s.temp)+" °C",fTxt=onoff(s.fan),uTxt=s.up==null?"–":Math.floor(s.up/60)+" u "+String(Math.floor(s.up%60)).padStart(2,"0")+" min";
   $("kTemp").textContent=tTxt;$("kFan").textContent=fTxt;$("kUp").textContent=uTxt;$("tTemp").textContent=tTxt;$("tFan").textContent=fTxt;$("tUp").textContent=uTxt;
-  $("tTempNote").textContent=R?"Firmware 6.4.0 stuurt warmte en ventilator nog niet door. Alleen als het te warm wordt (boven 45 °C) zie je dat op het scherm onder Bedienen.":"Voorbeeldwaarden van de demo-kist.";
+  $("tTempNote").textContent=R?"De firmware stuurt warmte en ventilator nog niet door. Alleen als het te warm wordt (boven 45 °C) zie je dat op het scherm onder Bedienen.":"Voorbeeldwaarden van de demo-kist.";
   $("kWifi").textContent=onoff(s.wifi);$("uCur").textContent=s.fw||(R?"onbekend (de kist meldt haar versie alleen bij het opstarten)":"–");
   document.querySelectorAll("#dataSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===s.data)));$("dataNote").textContent=s.data?DATA_NOTE[s.data]:"";
   document.querySelectorAll("#fanSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.v===s.fanMode)));setIf($("fanOn"),s.fanOn);setIf($("fanOff"),s.fanOff);
@@ -1974,15 +2173,20 @@ function render(s){
   for(const k in SAVE)for(const q in SAVE[k]){const el=$(SAVE[k][q]);if(document.activeElement!==el)el.value=s.set[q]==null?"":s.set[q]}
   $("dgRssi").textContent=s.rssi==null?"–":s.rssi+" dBm";$("dgHeap").textContent=s.heap==null?"–":s.heap+" kB";$("dgReset").textContent=s.reset||"–";
   $("dgClock").textContent=s.clock==null?"–":new Date(s.clock*1000).toLocaleTimeString("nl-BE",{hour:"2-digit",minute:"2-digit"})+" (gezet door de app)";
-  $("dgNote").textContent=R?"Firmware 6.4.0 stuurt geen diagnose door. Wat de app zelf meet over de verbinding, staat onder Afstellen → Tests.":"Voorbeeldwaarden van de demo-kist.";
+  $("dgNote").textContent=R?"De firmware stuurt geen diagnose door. Wat de app zelf meet over de verbinding, staat onder Afstellen → Tests.":"Voorbeeldwaarden van de demo-kist.";
   $("realBron").hidden=!R;$("realMem").hidden=!R;$("wifiUpd").hidden=!R;
   if(R)realLists(s);
+  {const p=$("ppBtn"),on=OM.Link.state==="connected",can=s.state==="live"||s.state==="paused"||(!R&&(s.state==="parked"||s.state==="sleep"));
+   p.hidden=!on;p.disabled=!can||!!s.busy;p.textContent=s.state==="live"?"Pauze":"Play";p.classList.toggle("on",s.state!=="live"&&can);
+   p.setAttribute("aria-label",s.state==="live"?"De boei speelt. Tik om te pauzeren.":can?"De boei wacht. Tik om te laten spelen.":"Play en pauze kunnen nu niet: de kist is ergens mee bezig.")}
   memRender(s);applyNeeds();
 }
 Box.on(render);OM.Link.onState(()=>render(Box.st));
 
 /* ---------- Zee ---------- */
-$("playBtn").onclick=()=>{const s=sim.st;if(s.real)return ask(Box.play(),"Je boei speelt weer");send({cmd:s.state==="live"?"pause":s.state==="sleep"?"wake":"play"})};
+$("playBtn").onclick=()=>{const s=Box.st;if(s.real)return s.state==="live"?ask(Box.pause(),"De boei wacht"):ask(Box.play(),"Je boei speelt weer");send({cmd:s.state==="live"?"pause":s.state==="sleep"?"wake":"play"})};
+/* play / pauze bovenaan, op elk scherm */
+$("ppBtn").onclick=()=>{const s=Box.st;if(s.state==="live")ask(Box.pause(),"De boei wacht");else ask(s.state==="sleep"&&!s.real?Box.wake():Box.play(),"Je boei speelt")};
 $("parkBtn").onclick=()=>{$("parkConfirm").hidden=false};
 $("sleepBtn").onclick=()=>send({cmd:"sleep"},"Slaap zacht. De boei komt tot rust.");
 $("parkNo").onclick=()=>{$("parkConfirm").hidden=true};
@@ -2429,7 +2633,7 @@ buoyList();
     switch (s.kind) {
       case "empty": d.classList.add("off"); add("l", Link.state === "connecting" ? "Verbinden…" : "Nog geen scherm ontvangen"); break;
       case "splash": add("t", "OCEAN MOTION"); add("dim", s.version); break;
-      case "playing": add("t", s.buoy); add("big", s.hs == null ? "–" : s.hs.toFixed(1) + " m"); add("l", s.tp == null ? "" : "Tp " + s.tp.toFixed(0) + " s"); add("dim", "PLAYING"); break;
+      case "playing": add("t", s.buoy); add("big", s.hs == null ? "–" : s.hs.toFixed(1) + " m"); add("l", s.tp == null ? "" : "Tp " + s.tp.toFixed(0) + " s"); add("dim", s.paused ? "PAUSED  press = play" : "PLAYING"); break;
       case "menu": {
         add("t", s.title); const n = s.items.length; let first = Math.max(0, s.sel - 2); if (first > n - 5) first = n > 5 ? n - 5 : 0;
         for (let i = first; i < Math.min(n, first + 5); i++) add("mi" + (i === s.sel ? " sel" : ""), s.items[i]);
@@ -2659,7 +2863,7 @@ buoyList();
     switch (s.kind === "message" ? s.id : s.kind) {
       case "first_start": case "dir_intro":
         T(s.id === "first_start" ? "Eerste start" : "Richtingen leren");
-        Pp("De kist laat lijn per lijn één motor even draaien (15 mm). Jij kijkt of die lijn korter wordt. Daarna spant ze meteen alle lijnen.");
+        Pp("De kist laat lijn per lijn één motor even draaien (15 mm). Jij kijkt of die lijn korter wordt. Daarna vraagt ze of je meteen wil spannen; dat mag, het moet niet.");
         { const u = el("ul", "todo"); ["Schuif het blokje in het midden onder de boei en zet de boei in de cup.", "Hou je ogen bij de lijn die de app aanwijst.", "Twijfel je? Tik op “Nog eens tonen”."].forEach(x => u.append(el("li", "", x))); card.append(u); }
         { const r = el("div", "btns"); r.append(btn(s.id === "first_start" ? "Begin" : "Start de test", "primary", () => press("P"))); if (s.id === "dir_intro") r.append(btn("Terug naar het menu", "", () => press("H"))); card.append(r); }
         break;
@@ -2695,6 +2899,12 @@ buoyList();
         const b = el("div", "bar"), i2 = el("i"); i2.style.width = s.pct + "%"; b.append(i2); card.append(b); Pp(s.title === "Tightening" ? "Blijf vasthouden, rechtop in de cup." : d.text); break; }
       case "let_go": T("Laat nu los"); Pp("Alle 8 lijnen trekken. De kist tilt de boei zo een klein beetje uit de cup. Laat het blokje nog liggen."); break;
       case "almost": T("Eerst voelen, dan het blokje weg"); tautBlock(card); break;
+      case "winchsel": case "winchstep": case "winchjog": case "winchrun":
+        T("De lieren staan open in de kist"); Pp(d.title + ". " + d.text);
+        Pp("Eén lier bewegen, blijven winden, een richting omkeren en afsluiten doe je onder Lieren.");
+        card.append(btn("Naar Lieren", "primary", () => open("lier")));
+        if (s.kind === "winchrun") card.append(btn("Stop de lier", "danger", () => press("P", "Lier gestopt vanuit Stap voor stap")));
+        break;
       case "yesno": {
         T(d.title); Pp(d.text.replace(/ Nu staat (JA|NEE) gekozen\.$/, ""));
         const w = el("div", "ynbig"); w.append(btn("Ja", "primary", () => { log(d.title + ": JA"); Knob.run("antwoord ja", () => Knob.answer(true)).catch(fail); }), btn("Nee", "", () => { log(d.title + ": NEE"); Knob.run("antwoord nee", () => Knob.answer(false)).catch(fail); })); card.append(w); break; }
@@ -2703,8 +2913,8 @@ buoyList();
         Pp(s.title === "Rest height" ? "De boei beweegt meteen mee. Tik één keer en wacht tot ze stil hangt. Van 45 tot 75 mm." : "Tik − of + en bewaar.");
         const w = el("div", "valrow"); w.append(btn("−", "", () => press("L")), btn("Bewaar", "primary", () => press("P", cap(d.title) + " bewaard op " + s.value)), btn("+", "", () => press("R"))); card.append(w); break; }
       case "playing": case "menu": case "splash":
-        if (flow.done) { T("Klaar. Je boei hangt vrij."); Pp("De richtingen zijn bewaard en de lijnen staan gespannen. Wat je antwoordde, staat in het logboek."); const r = el("div", "btns"); r.append(btn("Bekijk het logboek", "", () => open("log"))); if (s.kind === "menu") r.append(btn("Menu sluiten, weer spelen", "primary", () => start("@close"))); card.append(r); }
-        else { T(s.kind === "playing" ? "De boei speelt" : s.kind === "menu" ? "Het menu van de kist staat open" : "De kist start op"); Pp(s.kind === "playing" ? "Wil je afstellen? De app opent zelf het menu van de kist en brengt je naar de juiste plek." : s.kind === "menu" ? "De boei wacht zolang het menu open staat." : "Even wachten tot ze klaar is."); }
+        if (flow.done) { T("Klaar. Je boei hangt vrij."); Pp("De richtingen zijn bewaard en de lijnen staan gespannen. Wat je antwoordde, staat in het logboek." + (s.kind === "playing" && s.paused ? " De boei wacht in rust: tik bovenaan op Play als je klaar bent om te kijken of te filmen." : "")); const r = el("div", "btns"); r.append(btn("Bekijk het logboek", "", () => open("log"))); if (s.kind === "menu") r.append(btn("Menu sluiten, weer spelen", "primary", () => start("@close"))); card.append(r); }
+        else { T(s.kind === "playing" ? (s.paused ? "De boei wacht (pauze)" : "De boei speelt") : s.kind === "menu" ? "Het menu van de kist staat open" : "De kist start op"); Pp(s.kind === "playing" ? (s.paused ? "Ze hangt stil tot je bovenaan op Play tikt. " : "") + "Wil je afstellen? De app opent zelf het menu van de kist en brengt je naar de juiste plek." : s.kind === "menu" ? "De boei wacht zolang het menu open staat." : "Even wachten tot ze klaar is."); }
         if (s.kind !== "splash") startButtons(card);
         if (s.kind === "menu" && !flow.done) card.append(btn("Menu sluiten, weer spelen", "", () => start("@close")));
         break;
@@ -2760,8 +2970,8 @@ buoyList();
 </script>
 <script>/* js/tests.js */
 /* Ocean Motion – Afstellen: Lieren testen en de andere tests.
-   Eén lier los bewegen (jog) en een richting omdraaien vragen protocol v2; op de demo-kist werkt het volledig.
-   Met firmware 6.4.0 kan één lier alleen bewegen binnen "Richtingen leren" (15 mm in): daar kan je ook meten. */
+   Op de echte kist (firmware 6.4.4) gaat één lier bewegen, blijven winden en een richting omkeren via het menu
+   "Winch by hand" van de kist: de app draait daarvoor zelf aan de knop en leest op het scherm wat de kist deed en bewaarde. */
 (function (OM) {
   "use strict";
   const $ = id => document.getElementById(id), Box = OM.Box, Knob = OM.Knob, Link = OM.Link, NL = OM.Screen.LINE_NL, W = OM.Wizard;
@@ -2771,7 +2981,7 @@ buoyList();
   const num = s => { const v = parseFloat(String(s).replace(",", ".")); return isFinite(v) ? v : null; };
 
   /* ---------- Lieren testen ---------- */
-  let sel = 0, step = 15, seen = "", diag = null, res = [];
+  let sel = 0, step = 25, seen = "", diag = null, res = [];
   try { const j = JSON.parse(localStorage.getItem("om-winch") || "null"); if (Array.isArray(j) && j.length === 8) res = j; } catch (e) { /* leeg */ }
   for (let i = 0; i < 8; i++) res[i] = res[i] || { seen: "", exp: null, meas: null, note: "", when: "", src: "" };
   const save = () => { try { localStorage.setItem("om-winch", JSON.stringify(res)); } catch (e) { /* mag mislukken */ } };
@@ -2789,10 +2999,15 @@ buoyList();
   function showFactor() { const e = num($("ltExp").value), m = num($("ltMeas").value); $("ltFactor").textContent = "Factor: " + (e && m != null ? c2(m / e) + (Math.abs(m / e - 1) > 0.1 ? " (wijkt af)" : " (goed)") : "–"); }
   function state() {
     const s = Box.st, R = Box.isReal();
+    const winding = !!s.winding, busy = !!s.busy;
     $("ltRealNote").hidden = !R; $("ltPauseRow").hidden = R || s.state === "paused";
-    $("ltIn").disabled = $("ltOut").disabled = !R && s.state !== "paused";
+    $("ltDone").hidden = !(R && s.winchOpen);
+    $("ltIn").disabled = $("ltOut").disabled = $("ltWindIn").disabled = $("ltWindOut").disabled = winding || busy || (!R && s.state !== "paused");
+    $("ltWindStop").disabled = !winding; $("ltFlip").disabled = winding || busy; $("ltReadDir").disabled = winding || busy;
+    $("ltDoneZero").disabled = $("ltDoneTight").disabled = busy;
+    if (winding) $("ltMoved").textContent = "Lier " + (s.winding.n + 1) + " blijft " + (s.winding.dir === "in" ? "opwinden" : "vieren") + ". Tik op Stop.";
     const sign = s.dirSign ? s.dirSign[sel] : null; $("ltFlip").checked = sign === -1;
-    $("ltDirSub").textContent = sign == null ? "Welke richting de kist nu bewaart, meldt firmware 6.4.0 niet." : sign === -1 ? "Deze lier staat nu omgedraaid in de kist." : "Deze lier staat nu op de gewone richting.";
+    $("ltDirSub").textContent = sign == null ? "Nog niet gelezen. De app leest de richting uit de kist zodra je deze lier beweegt, of tik op “Lees ze uit de kist”." : sign === -1 ? "Deze lier staat omgedraaid, zo bewaard in de kist." : "Deze lier staat op de gewone richting, zo bewaard in de kist.";
     document.querySelectorAll("#ltChips .chip").forEach((c, k) => c.classList.toggle("has", res[k].meas != null || !!res[k].seen));
     if (diag) res.forEach((r, k) => { const f = factor(r); diag.mark(k, r.seen === "out" || (f != null && Math.abs(f - 1) > 0.1) ? "bad" : (r.seen === "in" || f != null) ? "ok" : null); });
   }
@@ -2802,10 +3017,17 @@ buoyList();
     const r = await Box.jog(sel, mm);
     if (!r.ok) { toast(r.nyi ? "Eén lier los bewegen kan je kist nog niet. De firmware volgt." : "Dat lukt niet: " + r.err, true); return; }
     $("ltExp").value = step; showFactor();
+    if (Box.isReal() && r.moved != null && Math.abs(r.moved) !== step) toast("De kist meldt " + Math.abs(r.moved) + " mm in plaats van " + step + " mm.", true);
     if (diag) diag.move(sel, dir, Math.max(900, r.ms || 1500));
     $("ltMoved").textContent = "Gevraagd: lier " + (sel + 1) + ", " + step + " mm " + (dir === "in" ? "IN (korter)" : "UIT (langer)") + ". Meet nu met de lat."
       + (!Box.isReal() && lastMotion && lastMotion.n === sel ? " Op de demo-kist zou je zien: de lijn wordt " + c1(Math.abs(lastMotion.mm)) + " mm " + (lastMotion.mm < 0 ? "korter" : "langer") + "." : "");
     W.log("Lier " + (sel + 1) + " " + NL[sel] + ": " + step + " mm " + (dir === "in" ? "in" : "uit") + " gevraagd");
+  }
+  async function wind(dir) {
+    const r = await Box.wind(sel, dir);
+    if (!r.ok) { toast(r.nyi ? "Blijven winden kan je kist nog niet. De firmware volgt." : "Dat lukt niet: " + r.err, true); return; }
+    if (diag) diag.move(sel, dir, 0);
+    W.log("Lier " + (sel + 1) + " " + NL[sel] + ": blijven " + (dir === "in" ? "opwinden" : "vieren") + " gestart"); state();
   }
   let lastMotion = null;
   Box.onEvent(ev => { if (ev.type === "motion") lastMotion = ev; });
@@ -2832,6 +3054,14 @@ buoyList();
     document.querySelectorAll("#ltStep button").forEach(b => b.onclick = () => { step = +b.dataset.mm; document.querySelectorAll("#ltStep button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); $("ltExp").value = step; showFactor(); });
     document.querySelectorAll("#ltSeen button").forEach(b => b.onclick = () => { seen = b.dataset.v; document.querySelectorAll("#ltSeen button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
     $("ltIn").onclick = () => jog("in"); $("ltOut").onclick = () => jog("out");
+    $("ltWindIn").onclick = () => wind("in"); $("ltWindOut").onclick = () => wind("out");
+    $("ltWindStop").onclick = async () => { const r = await Box.windStop(); if (!r.ok) { toast("Stoppen lukt niet: " + r.err + " Tik onder Bedienen op een knop.", true); return; }
+      const mm = Math.abs(r.moved || 0); $("ltMoved").textContent = "Gestopt. De kist telde " + mm + " mm op deze lier sinds je ze koos."; $("ltExp").value = mm || step; showFactor(); W.log("Lier " + (sel + 1) + " " + NL[sel] + ": winden gestopt, de kist telde " + mm + " mm"); state(); };
+    $("ltReadDir").onclick = async () => { const r = await Box.readDirections(); if (!r.ok) { toast(r.nyi ? "Dat kan je kist nog niet." : "Dat lukt niet: " + r.err, true); return; }
+      toast("Richtingen gelezen uit de kist"); W.log("Richtingen in de kist: " + r.dir.map((d, i) => (i + 1) + (d < 0 ? " omgedraaid" : " gewoon")).join(", ")); state(); table(); };
+    const done = async mode => { const r = await Box.winchDone(mode); if (!r.ok) { toast("Dat lukt niet: " + r.err, true); return; }
+      W.log(mode === "zero" ? "Lieren afgesloten: de stand op het blokje is het nieuwe nulpunt" : "Lieren afgesloten: alle 8 opnieuw spannen"); if (Box.isReal()) W.open("stap"); state(); };
+    $("ltDoneZero").onclick = () => done("zero"); $("ltDoneTight").onclick = () => done("tighten");
     $("ltPause").onclick = async () => { const r = await Box.pause(); if (!r.ok) toast("Pauzeren lukt niet: " + r.err, true); else toast("De boei wacht. Je kan nu één lier bewegen."); };
     $("ltExp").oninput = $("ltMeas").oninput = showFactor;
     $("ltSave").onclick = () => { const e = num($("ltExp").value), m = num($("ltMeas").value);
@@ -2840,8 +3070,8 @@ buoyList();
       W.log("Lier " + (sel + 1) + " " + NL[sel] + ": genoteerd" + (m != null ? ", " + c1(m) + " mm gemeten bij " + c1(e) + " mm (factor " + c2(m / e) + ")" : "") + (seen ? ", bij IN werd ze " + (seen === "in" ? "korter" : "langer") : ""));
       toast("Genoteerd voor lier " + (sel + 1)); };
     $("ltFlip").onchange = async e => { const want = e.target.checked ? -1 : 1, r = await Box.setDirection(sel, want);
-      if (!r.ok) { e.target.checked = !e.target.checked; toast(r.nyi ? "Dat kan je kist nog niet. Gebruik “Richtingen leren”." : "Dat lukt niet: " + r.err, true); return; }
-      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": richting " + (want === -1 ? "omgedraaid" : "terug gewoon") + " gezet"); toast(want === -1 ? "Lier " + (sel + 1) + " draait voortaan andersom" : "Lier " + (sel + 1) + " draait weer gewoon"); state(); };
+      if (!r.ok) { e.target.checked = !e.target.checked; toast(r.nyi ? "Dat kan je kist nog niet. Gebruik “Richtingen leren”." : "Niet bewaard: " + r.err, true); state(); return; }
+      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": richting " + (want === -1 ? "omgedraaid" : "terug gewoon") + (Box.isReal() ? ", bewaard in de kist en nagelezen" : " gezet")); toast((want === -1 ? "Lier " + (sel + 1) + " draait voortaan andersom" : "Lier " + (sel + 1) + " draait weer gewoon") + (Box.isReal() ? ". Bewaard in de kist." : "")); state(); };
     $("ltCopy").onclick = () => OM.copyText(asText(), $("ltText"));
     $("ltClear").onclick = () => { res = res.map(() => ({ seen: "", exp: null, meas: null, note: "", when: "", src: "" })); save(); pick(sel); toast("Resultaten gewist"); };
     pick(0);
@@ -2921,7 +3151,7 @@ buoyList();
     const on = Link.state === "connected", real = on && Link.kind !== "sim", bt = Link.hasBluetooth();
     $("csDot").className = "dot " + (Link.state === "connecting" ? "d-wait" : real ? "d-on" : on ? "d-demo" : "d-off");
     $("csState").textContent = Link.state === "connecting" ? (Link.kind === "sim" ? "De demo-kist start…" : "Zoeken naar je kist…") : real ? "Verbonden met " + Link.deviceName : on ? "Je gebruikt de demo-kist" : "Niet verbonden";
-    $("csDetail").textContent = real ? "De app leest het scherm van de kist mee en bedient de knop op afstand (firmware 6.4.0). Dit is nog niet getest op de echte kist." : on ? "Er beweegt niets echt. Alle waarden zijn voorbeelden." : "Zet de schakelaar van de kist aan en blijf binnen 10 meter.";
+    $("csDetail").textContent = real ? "De app leest het scherm van de kist mee en bedient de knop op afstand." : on ? "Er beweegt niets echt. Alle waarden zijn voorbeelden." : "Zet de schakelaar van de kist aan en blijf binnen 10 meter. Koppel de kist NIET in het Bluetooth-menu van Android: verbind alleen hier in de app.";
     const e = $("csErr"); e.hidden = !Link.error; e.textContent = Link.error || "";
     $("csFind").disabled = !bt || Link.state === "connecting"; $("csWide").hidden = !bt; $("csDrop").hidden = !real;
     $("csFind").textContent = real ? "Zoek een andere kist" : "Zoek mijn kist via Bluetooth";

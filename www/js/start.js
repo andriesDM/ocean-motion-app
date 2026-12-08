@@ -9,7 +9,7 @@
     const on = Link.state === "connected", real = on && Link.kind !== "sim", bt = Link.hasBluetooth();
     $("csDot").className = "dot " + (Link.state === "connecting" ? "d-wait" : real ? "d-on" : on ? "d-demo" : "d-off");
     $("csState").textContent = Link.state === "connecting" ? (Link.kind === "sim" ? "De demo-kist start…" : "Zoeken naar je kist…") : real ? "Verbonden met " + Link.deviceName : on ? "Je gebruikt de demo-kist" : "Niet verbonden";
-    $("csDetail").textContent = real ? "De app leest het scherm van de kist mee en bedient de knop op afstand (firmware 6.4.0). Dit is nog niet getest op de echte kist." : on ? "Er beweegt niets echt. Alle waarden zijn voorbeelden." : "Zet de schakelaar van de kist aan en blijf binnen 10 meter.";
+    $("csDetail").textContent = real ? "De app leest het scherm van de kist mee en bedient de knop op afstand." : on ? "Er beweegt niets echt. Alle waarden zijn voorbeelden." : "Zet de schakelaar van de kist aan en blijf binnen 10 meter. Koppel de kist NIET in het Bluetooth-menu van Android: verbind alleen hier in de app.";
     const e = $("csErr"); e.hidden = !Link.error; e.textContent = Link.error || "";
     $("csFind").disabled = !bt || Link.state === "connecting"; $("csWide").hidden = !bt; $("csDrop").hidden = !real;
     $("csFind").textContent = real ? "Zoek een andere kist" : "Zoek mijn kist via Bluetooth";

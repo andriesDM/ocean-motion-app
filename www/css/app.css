@@ -7,6 +7,10 @@ body{margin:0;min-height:100vh;-webkit-tap-highlight-color:transparent}
 .wrap{padding-block:0 148px}
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--band)}
 header.top{padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.conn.pp{margin-left:auto;min-width:74px;justify-content:center}
+.conn.pp + .conn{margin-left:0}
+.conn.pp.on{background:rgba(230,189,69,.9);color:#081a2c}
+.conn.pp:disabled{opacity:.5}
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:var(--soft);border-radius:6px;padding:1px 5px}
 
 /* verbindingsknop en strook */

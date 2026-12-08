@@ -1,5 +1,20 @@
 # Ocean Motion – de app (versie 0.1, 6 december 2026)
 
+## Stand 8-12-2026: app 0.2.0 bij firmware 6.4.4
+
+- **Op de echte kist gezien (7-12 en 8-12):** verbinden via Bluetooth vanaf de tablet, het scherm meelezen, het menu bedienen,
+  de richtingstest en het spannen via de app.
+- **Nieuw in 0.2.0, alleen getest tegen de Demo-kist (130 controles), nog NIET op de echte kist:**
+  - **Play / Pauze** bovenaan op elk scherm. Firmware 6.4.4 start de zee nooit vanzelf: na opstarten en na spannen wacht de boei.
+  - **Afstellen → Lieren werkt nu op de echte kist**: één lier 5 / 25 / 100 mm in of uit, blijven winden met Stop, een richting
+    omkeren. De app bedient daarvoor het menu **Winch by hand** van de kist. De richting wordt in de kist bewaard en de app leest
+    ze terug van het scherm ("Lees ze uit de kist").
+  - Afsluiten van de lieren: "dit is nul" (boei op het blokje, alle 8 strak) of alle 8 opnieuw spannen.
+  - Na de richtingstest vraagt de kist of ze mag spannen; het is geen verplichting meer.
+- **Vraagt firmware 6.4.4.** Met oudere firmware melden Lieren en Pauze dat het menu of de pauze niet gevonden werd.
+- **Nog open:** vaste ondertekening van de APK (nu moet je de oude app eerst verwijderen), het scherm wakker houden tijdens
+  Afstellen, echte golfgegevens, en de rechtstreekse opdrachten van protocol v2 (factor per lier, instellingen, slapen).
+
 Dag Andries. Dit is de eerste werkende versie van je app. Lees eerst dit stukje, het is belangrijk.
 
 ## Eerlijk vooraf

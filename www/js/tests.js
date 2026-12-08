@@ -1,6 +1,6 @@
 /* Ocean Motion – Afstellen: Lieren testen en de andere tests.
-   Eén lier los bewegen (jog) en een richting omdraaien vragen protocol v2; op de demo-kist werkt het volledig.
-   Met firmware 6.4.0 kan één lier alleen bewegen binnen "Richtingen leren" (15 mm in): daar kan je ook meten. */
+   Op de echte kist (firmware 6.4.4) gaat één lier bewegen, blijven winden en een richting omkeren via het menu
+   "Winch by hand" van de kist: de app draait daarvoor zelf aan de knop en leest op het scherm wat de kist deed en bewaarde. */
 (function (OM) {
   "use strict";
   const $ = id => document.getElementById(id), Box = OM.Box, Knob = OM.Knob, Link = OM.Link, NL = OM.Screen.LINE_NL, W = OM.Wizard;
@@ -10,7 +10,7 @@
   const num = s => { const v = parseFloat(String(s).replace(",", ".")); return isFinite(v) ? v : null; };
 
   /* ---------- Lieren testen ---------- */
-  let sel = 0, step = 15, seen = "", diag = null, res = [];
+  let sel = 0, step = 25, seen = "", diag = null, res = [];
   try { const j = JSON.parse(localStorage.getItem("om-winch") || "null"); if (Array.isArray(j) && j.length === 8) res = j; } catch (e) { /* leeg */ }
   for (let i = 0; i < 8; i++) res[i] = res[i] || { seen: "", exp: null, meas: null, note: "", when: "", src: "" };
   const save = () => { try { localStorage.setItem("om-winch", JSON.stringify(res)); } catch (e) { /* mag mislukken */ } };
@@ -28,10 +28,15 @@
   function showFactor() { const e = num($("ltExp").value), m = num($("ltMeas").value); $("ltFactor").textContent = "Factor: " + (e && m != null ? c2(m / e) + (Math.abs(m / e - 1) > 0.1 ? " (wijkt af)" : " (goed)") : "–"); }
   function state() {
     const s = Box.st, R = Box.isReal();
+    const winding = !!s.winding, busy = !!s.busy;
     $("ltRealNote").hidden = !R; $("ltPauseRow").hidden = R || s.state === "paused";
-    $("ltIn").disabled = $("ltOut").disabled = !R && s.state !== "paused";
+    $("ltDone").hidden = !(R && s.winchOpen);
+    $("ltIn").disabled = $("ltOut").disabled = $("ltWindIn").disabled = $("ltWindOut").disabled = winding || busy || (!R && s.state !== "paused");
+    $("ltWindStop").disabled = !winding; $("ltFlip").disabled = winding || busy; $("ltReadDir").disabled = winding || busy;
+    $("ltDoneZero").disabled = $("ltDoneTight").disabled = busy;
+    if (winding) $("ltMoved").textContent = "Lier " + (s.winding.n + 1) + " blijft " + (s.winding.dir === "in" ? "opwinden" : "vieren") + ". Tik op Stop.";
     const sign = s.dirSign ? s.dirSign[sel] : null; $("ltFlip").checked = sign === -1;
-    $("ltDirSub").textContent = sign == null ? "Welke richting de kist nu bewaart, meldt firmware 6.4.0 niet." : sign === -1 ? "Deze lier staat nu omgedraaid in de kist." : "Deze lier staat nu op de gewone richting.";
+    $("ltDirSub").textContent = sign == null ? "Nog niet gelezen. De app leest de richting uit de kist zodra je deze lier beweegt, of tik op “Lees ze uit de kist”." : sign === -1 ? "Deze lier staat omgedraaid, zo bewaard in de kist." : "Deze lier staat op de gewone richting, zo bewaard in de kist.";
     document.querySelectorAll("#ltChips .chip").forEach((c, k) => c.classList.toggle("has", res[k].meas != null || !!res[k].seen));
     if (diag) res.forEach((r, k) => { const f = factor(r); diag.mark(k, r.seen === "out" || (f != null && Math.abs(f - 1) > 0.1) ? "bad" : (r.seen === "in" || f != null) ? "ok" : null); });
   }
@@ -41,10 +46,17 @@
     const r = await Box.jog(sel, mm);
     if (!r.ok) { toast(r.nyi ? "Eén lier los bewegen kan je kist nog niet. De firmware volgt." : "Dat lukt niet: " + r.err, true); return; }
     $("ltExp").value = step; showFactor();
+    if (Box.isReal() && r.moved != null && Math.abs(r.moved) !== step) toast("De kist meldt " + Math.abs(r.moved) + " mm in plaats van " + step + " mm.", true);
     if (diag) diag.move(sel, dir, Math.max(900, r.ms || 1500));
     $("ltMoved").textContent = "Gevraagd: lier " + (sel + 1) + ", " + step + " mm " + (dir === "in" ? "IN (korter)" : "UIT (langer)") + ". Meet nu met de lat."
       + (!Box.isReal() && lastMotion && lastMotion.n === sel ? " Op de demo-kist zou je zien: de lijn wordt " + c1(Math.abs(lastMotion.mm)) + " mm " + (lastMotion.mm < 0 ? "korter" : "langer") + "." : "");
     W.log("Lier " + (sel + 1) + " " + NL[sel] + ": " + step + " mm " + (dir === "in" ? "in" : "uit") + " gevraagd");
+  }
+  async function wind(dir) {
+    const r = await Box.wind(sel, dir);
+    if (!r.ok) { toast(r.nyi ? "Blijven winden kan je kist nog niet. De firmware volgt." : "Dat lukt niet: " + r.err, true); return; }
+    if (diag) diag.move(sel, dir, 0);
+    W.log("Lier " + (sel + 1) + " " + NL[sel] + ": blijven " + (dir === "in" ? "opwinden" : "vieren") + " gestart"); state();
   }
   let lastMotion = null;
   Box.onEvent(ev => { if (ev.type === "motion") lastMotion = ev; });
@@ -71,6 +83,14 @@
     document.querySelectorAll("#ltStep button").forEach(b => b.onclick = () => { step = +b.dataset.mm; document.querySelectorAll("#ltStep button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); $("ltExp").value = step; showFactor(); });
     document.querySelectorAll("#ltSeen button").forEach(b => b.onclick = () => { seen = b.dataset.v; document.querySelectorAll("#ltSeen button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
     $("ltIn").onclick = () => jog("in"); $("ltOut").onclick = () => jog("out");
+    $("ltWindIn").onclick = () => wind("in"); $("ltWindOut").onclick = () => wind("out");
+    $("ltWindStop").onclick = async () => { const r = await Box.windStop(); if (!r.ok) { toast("Stoppen lukt niet: " + r.err + " Tik onder Bedienen op een knop.", true); return; }
+      const mm = Math.abs(r.moved || 0); $("ltMoved").textContent = "Gestopt. De kist telde " + mm + " mm op deze lier sinds je ze koos."; $("ltExp").value = mm || step; showFactor(); W.log("Lier " + (sel + 1) + " " + NL[sel] + ": winden gestopt, de kist telde " + mm + " mm"); state(); };
+    $("ltReadDir").onclick = async () => { const r = await Box.readDirections(); if (!r.ok) { toast(r.nyi ? "Dat kan je kist nog niet." : "Dat lukt niet: " + r.err, true); return; }
+      toast("Richtingen gelezen uit de kist"); W.log("Richtingen in de kist: " + r.dir.map((d, i) => (i + 1) + (d < 0 ? " omgedraaid" : " gewoon")).join(", ")); state(); table(); };
+    const done = async mode => { const r = await Box.winchDone(mode); if (!r.ok) { toast("Dat lukt niet: " + r.err, true); return; }
+      W.log(mode === "zero" ? "Lieren afgesloten: de stand op het blokje is het nieuwe nulpunt" : "Lieren afgesloten: alle 8 opnieuw spannen"); if (Box.isReal()) W.open("stap"); state(); };
+    $("ltDoneZero").onclick = () => done("zero"); $("ltDoneTight").onclick = () => done("tighten");
     $("ltPause").onclick = async () => { const r = await Box.pause(); if (!r.ok) toast("Pauzeren lukt niet: " + r.err, true); else toast("De boei wacht. Je kan nu één lier bewegen."); };
     $("ltExp").oninput = $("ltMeas").oninput = showFactor;
     $("ltSave").onclick = () => { const e = num($("ltExp").value), m = num($("ltMeas").value);
@@ -79,8 +99,8 @@
       W.log("Lier " + (sel + 1) + " " + NL[sel] + ": genoteerd" + (m != null ? ", " + c1(m) + " mm gemeten bij " + c1(e) + " mm (factor " + c2(m / e) + ")" : "") + (seen ? ", bij IN werd ze " + (seen === "in" ? "korter" : "langer") : ""));
       toast("Genoteerd voor lier " + (sel + 1)); };
     $("ltFlip").onchange = async e => { const want = e.target.checked ? -1 : 1, r = await Box.setDirection(sel, want);
-      if (!r.ok) { e.target.checked = !e.target.checked; toast(r.nyi ? "Dat kan je kist nog niet. Gebruik “Richtingen leren”." : "Dat lukt niet: " + r.err, true); return; }
-      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": richting " + (want === -1 ? "omgedraaid" : "terug gewoon") + " gezet"); toast(want === -1 ? "Lier " + (sel + 1) + " draait voortaan andersom" : "Lier " + (sel + 1) + " draait weer gewoon"); state(); };
+      if (!r.ok) { e.target.checked = !e.target.checked; toast(r.nyi ? "Dat kan je kist nog niet. Gebruik “Richtingen leren”." : "Niet bewaard: " + r.err, true); state(); return; }
+      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": richting " + (want === -1 ? "omgedraaid" : "terug gewoon") + (Box.isReal() ? ", bewaard in de kist en nagelezen" : " gezet")); toast((want === -1 ? "Lier " + (sel + 1) + " draait voortaan andersom" : "Lier " + (sel + 1) + " draait weer gewoon") + (Box.isReal() ? ". Bewaard in de kist." : "")); state(); };
     $("ltCopy").onclick = () => OM.copyText(asText(), $("ltText"));
     $("ltClear").onclick = () => { res = res.map(() => ({ seen: "", exp: null, meas: null, note: "", when: "", src: "" })); save(); pick(sel); toast("Resultaten gewist"); };
     pick(0);
