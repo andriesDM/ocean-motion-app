@@ -67,7 +67,8 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../gradle.log
 
       - name: Sleutel van de APK nakijken
         run: |
@@ -98,3 +99,13 @@ jobs:
           gh release create laatste Ocean-Motion.apk --target "$GITHUB_SHA" \
             --title "Ocean Motion app (laatste bouw)" \
             --notes "Tik op Ocean-Motion.apk om te downloaden en te installeren. Sleutel: $SLEUTEL. $(grep -i 'SHA-256' sleutel.txt | head -1)"
+
+      # Mislukt de bouw, dan komt de foutmelding leesbaar in een aparte (voorlopige) release "bouwfout".
+      - name: Foutmelding bewaren
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          grep -n -i -B2 -A8 "error\|FAILED\|What went wrong" gradle.log | head -c 60000 > fout.txt || tail -c 60000 gradle.log > fout.txt
+          gh release delete bouwfout --yes --cleanup-tag || true
+          gh release create bouwfout --prerelease --target "$GITHUB_SHA" --title "Bouwfout" --notes-file fout.txt
