@@ -172,7 +172,7 @@ def run():
             ok('blijven winden (demo): de lier loopt, Stop is actief, IN/UIT dicht', pg.is_disabled('#ltIn') and 'blijft opwinden' in pg.inner_text('#ltMoved'))
             pg.click('#ltWindStop'); pg.wait_for_function('!OM.Box.st.winding'); ok('Stop: de lier staat stil en de app zegt hoeveel', 'Gestopt' in pg.inner_text('#ltMoved') and not pg.is_disabled('#ltIn'), pg.inner_text('#ltMoved'))
             pg.click('#ltCopy'); pg.wait_for_timeout(300); clip = pg.evaluate('navigator.clipboard.readText()')
-            ok('kopieer als tekst: tabel op het klembord', 'lieren testen' in clip and '6 | deklijn linksachter | langer | 5 | 4,6 | 0,92 | omgedraaid | draait verkeerd om' in clip and 'DEMO' in clip, clip)
+            ok('kopieer als tekst: tabel op het klembord', 'lieren testen' in clip and '6 | deklijn linksachter | langer | 5 | 4,6 mm | 0,92 | omgedraaid | draait verkeerd om' in clip and 'DEMO' in clip, clip)
             shot(pg, '20-lieren-testen-resultaten', full=True)
             pg.evaluate('OM.Box.play()')
 

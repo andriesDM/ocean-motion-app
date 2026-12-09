@@ -110,10 +110,13 @@
       </div>
       <h3>Wat je mat</h3>
       <div class="card stack">
+        <div><div class="sub" style="margin-bottom:6px">Wat meet je?</div>
+          <div class="seg" id="ltUnit"><button type="button" data-u="mm" aria-pressed="true">Lengte van de lijn</button><button type="button" data-u="rev" aria-pressed="false">Toeren van de spoel</button></div></div>
         <div class="grid2">
           <label class="f">Gevraagd (mm)<input type="number" id="ltExp" value="25" min="1" max="2500" step="1"></label>
-          <label class="f">Gemeten met de lat (mm)<input type="text" id="ltMeas" maxlength="6" placeholder="bv. 14,5" inputmode="decimal" autocomplete="off"></label>
+          <label class="f"><span id="ltMeasLbl">Gemeten met de lat (mm)</span><input type="text" id="ltMeas" maxlength="6" placeholder="bv. 14,5" inputmode="decimal" autocomplete="off"></label>
         </div>
+        <div class="sub" id="ltRevHint" hidden></div>
         <div><div class="sub" style="margin-bottom:6px">Bij “Lijn IN” werd de lijn</div>
           <div class="seg" id="ltSeen"><button type="button" data-v="in" aria-pressed="false">korter</button><button type="button" data-v="out" aria-pressed="false">langer</button><button type="button" data-v="" aria-pressed="true">niet gekeken</button></div></div>
         <label class="f">Opmerking<input type="text" id="ltNote" maxlength="80" placeholder="bv. schokt, slipt, traag"></label>
@@ -124,7 +127,7 @@
       <h3>Resultaten</h3>
       <div class="card stack">
         <div class="tblwrap"><table class="tbl" id="ltTable"></table></div>
-        <div class="note">Factor = gemeten ÷ gevraagd. 1,00 is goed. Een lier met bv. 0,50 legt maar de helft af (mogelijk een andere microstap-instelling). Wij vermoeden dat niet alle lieren even ver draaien per stap.</div>
+        <div class="note">Factor = gemeten ÷ gevraagd. 1,00 is goed. Lengte van de lijn: met 2 m draad op de spoel is 1,0 tot 1,25 normaal (dikkere spoel door de lagen). Toeren van de spoel hangen daar niet van af en zeggen het zuiverst of de motor goed draait. Factor 2 = de driver kreeg zijn instelling niet (8 in plaats van 16 microstappen). Onder 1 = de motor slaat stappen over, of de lijn bleef bij vieren in de kist hangen.</div>
         <div class="btns"><button class="btn primary" id="ltCopy" type="button">Kopieer als tekst</button><button class="btn danger" id="ltClear" type="button">Wis de resultaten</button></div>
         <textarea id="ltText" class="log" rows="6" readonly hidden aria-label="De resultaten als tekst"></textarea>
       </div>

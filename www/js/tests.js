@@ -13,19 +13,30 @@
   let sel = 0, step = 25, seen = "", diag = null, res = [];
   try { const j = JSON.parse(localStorage.getItem("om-winch") || "null"); if (Array.isArray(j) && j.length === 8) res = j; } catch (e) { /* leeg */ }
   for (let i = 0; i < 8; i++) res[i] = res[i] || { seen: "", exp: null, meas: null, note: "", when: "", src: "" };
+  /* Toeren tellen: de firmware rekent met een spoel van 10 mm, dus 31,4 mm lijn per toer. Toeren hangen niet af van
+     hoeveel draad er op de spoel ligt; de lengte van de lijn wel (meer lagen = dikkere spoel = meer mm per toer). */
+  const MM_PER_REV = Math.PI * 10;
+  let unit = "mm";
+  const expRev = mm => mm / MM_PER_REV;
+  /* goed of niet: bij lengte is 0,95 tot 1,30 normaal door de draadlagen; bij toeren moet het binnen 10 % liggen */
+  const isBad = (f, u) => f != null && (u === "rev" ? Math.abs(f - 1) > 0.1 : (f < 0.95 || f > 1.3));
   const save = () => { try { localStorage.setItem("om-winch", JSON.stringify(res)); } catch (e) { /* mag mislukken */ } };
-  const factor = r => r.exp && r.meas != null ? r.meas / r.exp : null;
+  const factor = r => r.exp && r.meas != null ? (r.unit === "rev" ? r.meas / expRev(r.exp) : r.meas / r.exp) : null;
+  function setUnit(u) { unit = u; document.querySelectorAll("#ltUnit button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.u === u)));
+    $("ltMeasLbl").textContent = u === "rev" ? "Getelde toeren van de spoel" : "Gemeten met de lat (mm)"; $("ltMeas").placeholder = u === "rev" ? "bv. 3,2" : "bv. 14,5"; showFactor(); }
   function stamp() { const d = new Date(); return String(d.getDate()).padStart(2, "0") + "-" + String(d.getMonth() + 1).padStart(2, "0") + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); }
 
   function pick(i) {
     sel = i; const r = res[i]; if (diag) diag.select(i);
     document.querySelectorAll("#ltChips .chip").forEach((c, k) => c.setAttribute("aria-pressed", String(k === i)));
     $("ltName").textContent = "Lier " + (i + 1) + ": " + NL[i]; $("ltWhere").textContent = W.where(i);
-    $("ltMeas").value = r.meas == null ? "" : r.meas; $("ltNote").value = r.note || ""; $("ltExp").value = r.exp || step; seen = r.seen || "";
+    setUnit(r.unit || unit); $("ltMeas").value = r.meas == null ? "" : String(r.meas).replace(".", ","); $("ltNote").value = r.note || ""; $("ltExp").value = r.exp || step; seen = r.seen || "";
     document.querySelectorAll("#ltSeen button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === seen)));
     showFactor(); state(); table();
   }
-  function showFactor() { const e = num($("ltExp").value), m = num($("ltMeas").value); $("ltFactor").textContent = "Factor: " + (e && m != null ? c2(m / e) + (Math.abs(m / e - 1) > 0.1 ? " (wijkt af)" : " (goed)") : "–"); }
+  function showFactor() { const e = num($("ltExp").value), m = num($("ltMeas").value), f = e && m != null ? (unit === "rev" ? m / expRev(e) : m / e) : null;
+    $("ltRevHint").hidden = unit !== "rev"; if (e) $("ltRevHint").textContent = "Bij " + c1(e) + " mm hoort de spoel " + c1(expRev(e)) + " toeren te draaien. Zet een streepje op de rand van de spoel en tel.";
+    $("ltFactor").textContent = "Factor: " + (f == null ? "–" : c2(f) + (isBad(f, unit) ? " (wijkt af)" : unit === "mm" && f > 1.05 ? " (normaal door de draadlagen)" : " (goed)")); }
   function state() {
     const s = Box.st, R = Box.isReal();
     const winding = !!s.winding, busy = !!s.busy;
@@ -38,7 +49,7 @@
     const sign = s.dirSign ? s.dirSign[sel] : null; $("ltFlip").checked = sign === -1;
     $("ltDirSub").textContent = sign == null ? "Nog niet gelezen. De app leest de richting uit de kist zodra je deze lier beweegt, of tik op “Lees ze uit de kist”." : sign === -1 ? "Deze lier staat omgedraaid, zo bewaard in de kist." : "Deze lier staat op de gewone richting, zo bewaard in de kist.";
     document.querySelectorAll("#ltChips .chip").forEach((c, k) => c.classList.toggle("has", res[k].meas != null || !!res[k].seen));
-    if (diag) res.forEach((r, k) => { const f = factor(r); diag.mark(k, r.seen === "out" || (f != null && Math.abs(f - 1) > 0.1) ? "bad" : (r.seen === "in" || f != null) ? "ok" : null); });
+    if (diag) res.forEach((r, k) => { const f = factor(r); diag.mark(k, r.seen === "out" || isBad(f, r.unit) ? "bad" : (r.seen === "in" || f != null) ? "ok" : null); });
   }
   async function jog(dir) {
     const mm = dir === "in" ? -step : step;
@@ -65,14 +76,14 @@
     res.forEach((r, i) => { const f = factor(r), tr = el("tr", i === sel ? "sel" : ""), c0 = el("td", "w");
       c0.append(el("b", "", (i + 1) + " "), document.createTextNode(NL[i])); if (r.note) c0.append(el("div", "sub", r.note));
       tr.append(c0, el("td", r.seen === "out" ? "badf" : r.seen === "in" ? "okf" : "", r.seen === "in" ? "korter" : r.seen === "out" ? "langer: omdraaien" : "–"),
-        el("td", "", r.exp && r.meas != null ? c1(r.exp) + " → " + c1(r.meas) + " mm" : "–"), el("td", f == null ? "" : Math.abs(f - 1) > 0.1 ? "badf" : "okf", c2(f)));
+        el("td", "", r.exp && r.meas != null ? c1(r.exp) + " mm → " + c1(r.meas) + (r.unit === "rev" ? " toeren" : " mm") : "–"), el("td", f == null ? "" : isBad(f, r.unit) ? "badf" : "okf", c2(f)));
       tr.onclick = () => pick(i); T.append(tr); });
   }
   function asText() {
-    const s = Box.st, L = ["Ocean Motion – lieren testen (" + stamp() + (Box.isReal() ? ", echte kist" : ", DEMO-kist: geen echte metingen") + ")", "lier | waar | bij IN werd ze | gevraagd mm | gemeten mm | factor | richting in de kist | opmerking"];
+    const s = Box.st, L = ["Ocean Motion – lieren testen (" + stamp() + (Box.isReal() ? ", echte kist" : ", DEMO-kist: geen echte metingen") + ")", "lier | waar | bij IN werd ze | gevraagd mm | gemeten | factor | richting in de kist | opmerking"];
     res.forEach((r, i) => { const f = factor(r), sg = s.dirSign ? s.dirSign[i] : null;
-      L.push([i + 1, NL[i], r.seen === "in" ? "korter" : r.seen === "out" ? "langer" : "-", r.exp ? c1(r.exp) : "-", r.meas != null ? c1(r.meas) : "-", f == null ? "-" : c2(f), sg == null ? "onbekend" : sg === -1 ? "omgedraaid" : "gewoon", (r.note || "-") + (r.src ? " (" + r.src + ")" : "")].join(" | ")); });
-    L.push("Factor = gemeten / gevraagd. 1,00 = goed.");
+      L.push([i + 1, NL[i], r.seen === "in" ? "korter" : r.seen === "out" ? "langer" : "-", r.exp ? c1(r.exp) : "-", r.meas != null ? c1(r.meas) + (r.unit === "rev" ? " toeren" : " mm") : "-", f == null ? "-" : c2(f), sg == null ? "onbekend" : sg === -1 ? "omgedraaid" : "gewoon", (r.note || "-") + (r.src ? " (" + r.src + ")" : "")].join(" | ")); });
+    L.push("Factor = gemeten / gevraagd (bij toeren: getelde toeren / (gevraagde mm / 31,4)). 1,00 = goed.");
     return L.join("\n");
   }
   function note(i, o) { Object.assign(res[i], o, { when: stamp() }); save(); if (i === sel) pick(i); else { state(); table(); } }
@@ -81,6 +92,7 @@
     diag = W.Diagram($("ltSvg"), { onPick: pick });
     const chips = $("ltChips"); for (let i = 0; i < 8; i++) { const b = el("button", "chip", String(i + 1)); b.type = "button"; b.setAttribute("aria-label", "Lier " + (i + 1) + ", " + NL[i]); b.onclick = () => pick(i); chips.append(b); }
     document.querySelectorAll("#ltStep button").forEach(b => b.onclick = () => { step = +b.dataset.mm; document.querySelectorAll("#ltStep button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); $("ltExp").value = step; showFactor(); });
+    document.querySelectorAll("#ltUnit button").forEach(b => b.onclick = () => setUnit(b.dataset.u));
     document.querySelectorAll("#ltSeen button").forEach(b => b.onclick = () => { seen = b.dataset.v; document.querySelectorAll("#ltSeen button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); });
     $("ltIn").onclick = () => jog("in"); $("ltOut").onclick = () => jog("out");
     $("ltWindIn").onclick = () => wind("in"); $("ltWindOut").onclick = () => wind("out");
@@ -95,14 +107,14 @@
     $("ltExp").oninput = $("ltMeas").oninput = showFactor;
     $("ltSave").onclick = () => { const e = num($("ltExp").value), m = num($("ltMeas").value);
       if (m == null && !seen && !$("ltNote").value.trim()) { toast("Vul eerst in wat je mat of zag.", true); return; }
-      note(sel, { exp: m == null ? res[sel].exp : e, meas: m, seen, note: $("ltNote").value.trim(), src: "" });
-      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": genoteerd" + (m != null ? ", " + c1(m) + " mm gemeten bij " + c1(e) + " mm (factor " + c2(m / e) + ")" : "") + (seen ? ", bij IN werd ze " + (seen === "in" ? "korter" : "langer") : ""));
+      note(sel, { exp: m == null ? res[sel].exp : e, meas: m, unit, seen, note: $("ltNote").value.trim(), src: "" });
+      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": genoteerd" + (m != null ? ", " + c1(m) + (unit === "rev" ? " toeren geteld" : " mm gemeten") + " bij " + c1(e) + " mm (factor " + c2(factor(res[sel])) + ")" : "") + (seen ? ", bij IN werd ze " + (seen === "in" ? "korter" : "langer") : ""));
       toast("Genoteerd voor lier " + (sel + 1)); };
     $("ltFlip").onchange = async e => { const want = e.target.checked ? -1 : 1, r = await Box.setDirection(sel, want);
       if (!r.ok) { e.target.checked = !e.target.checked; toast(r.nyi ? "Dat kan je kist nog niet. Gebruik “Richtingen leren”." : "Niet bewaard: " + r.err, true); state(); return; }
       W.log("Lier " + (sel + 1) + " " + NL[sel] + ": richting " + (want === -1 ? "omgedraaid" : "terug gewoon") + (Box.isReal() ? ", bewaard in de kist en nagelezen" : " gezet")); toast((want === -1 ? "Lier " + (sel + 1) + " draait voortaan andersom" : "Lier " + (sel + 1) + " draait weer gewoon") + (Box.isReal() ? ". Bewaard in de kist." : "")); state(); };
     $("ltCopy").onclick = () => OM.copyText(asText(), $("ltText"));
-    $("ltClear").onclick = () => { res = res.map(() => ({ seen: "", exp: null, meas: null, note: "", when: "", src: "" })); save(); pick(sel); toast("Resultaten gewist"); };
+    $("ltClear").onclick = () => { res = res.map(() => ({ seen: "", exp: null, meas: null, unit: "mm", note: "", when: "", src: "" })); save(); pick(sel); toast("Resultaten gewist"); };
     pick(0);
   }
 

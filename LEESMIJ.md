@@ -1,5 +1,11 @@
 # Ocean Motion – de app (versie 0.1, 6 december 2026)
 
+## 9-12-2026 (later): app 0.3.1
+
+- **Lieren → Wat je mat** kan nu ook **toeren van de spoel** tellen. De app zegt hoeveel toeren er horen (100 mm = 3,2 toeren,
+  want de firmware rekent met een spoel van 10 mm). Toeren hangen niet af van de draadlagen op de spoel.
+- Bij lengte van de lijn geldt 0,95 tot 1,30 als normaal (dikkere spoel door 2 m draad in lagen); bij toeren moet het binnen 10 % liggen.
+
 ## Stand 9-12-2026: app 0.3.0 bij firmware 6.4.4
 
 - **Zelf verbinden:** de app zoekt 4 seconden. Vindt ze precies één kist, dan verbindt ze meteen (geen Android-venster meer

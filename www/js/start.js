@@ -3,7 +3,7 @@
   "use strict";
   const $ = id => document.getElementById(id), Link = OM.Link;
   const q = new URLSearchParams(location.search);
-  const APP_VERSION = "0.3.0";
+  const APP_VERSION = "0.3.1";
   let wanted = null;   /* de demo-instellingen die het laatst gekozen zijn */
 
   function draw() {
