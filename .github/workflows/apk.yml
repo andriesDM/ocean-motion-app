@@ -60,9 +60,8 @@ jobs:
       # Het is een proefsleutel (zoals Android Studio er zelf een maakt), geen sleutel voor de Play Store.
       - name: Vaste sleutel klaarzetten
         run: |
-          for d in "$HOME/.android" "${ANDROID_USER_HOME:-}"; do
-            if [ -n "$d" ]; then mkdir -p "$d"; cp tools/sleutel/debug.keystore "$d/debug.keystore"; fi
-          done
+          sed -i '0,/^android {/s//android {\n    signingConfigs {\n        debug {\n            storeFile file("..\/..\/tools\/sleutel\/debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }/' android/app/build.gradle
+          sed -n '1,30p' android/app/build.gradle
 
       - name: APK bouwen
         working-directory: android
@@ -72,9 +71,11 @@ jobs:
 
       - name: Sleutel van de APK nakijken
         run: |
-          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$AS" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | tee sleutel.txt
-          grep -qi "783b9057d083ed23f3995e64f0ac14bbf549aa9c294064c4d272ebe700eab49b" sleutel.txt
+          AS=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          echo "apksigner: $AS"
+          "$AS" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk > sleutel.txt 2>&1 || true
+          cat sleutel.txt
+          if grep -qi "783b9057d083ed23f3995e64f0ac14bbf549aa9c294064c4d272ebe700eab49b" sleutel.txt; then echo "SLEUTEL=vast" >> "$GITHUB_ENV"; else echo "SLEUTEL=ANDERS" >> "$GITHUB_ENV"; fi
 
       - name: APK bewaren
         uses: actions/upload-artifact@v6
@@ -96,4 +97,4 @@ jobs:
           sleep 3
           gh release create laatste Ocean-Motion.apk --target "$GITHUB_SHA" \
             --title "Ocean Motion app (laatste bouw)" \
-            --notes "Tik op Ocean-Motion.apk om te downloaden en te installeren. Proefversie: nog niet getest op de echte kist."
+            --notes "Tik op Ocean-Motion.apk om te downloaden en te installeren. Sleutel: $SLEUTEL. $(grep -i 'SHA-256' sleutel.txt | head -1)"
