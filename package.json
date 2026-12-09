@@ -1,6 +1,6 @@
 {
   "name": "ocean-motion-app",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "private": true,
   "description": "Ocean Motion – bediening en afstellen van de kist via Bluetooth (webapp in een Capacitor-jasje voor Android)",
   "license": "UNLICENSED",

@@ -121,6 +121,15 @@
           <div class="seg" id="ltSeen"><button type="button" data-v="in" aria-pressed="false">korter</button><button type="button" data-v="out" aria-pressed="false">langer</button><button type="button" data-v="" aria-pressed="true">niet gekeken</button></div></div>
         <label class="f">Opmerking<input type="text" id="ltNote" maxlength="80" placeholder="bv. schokt, slipt, traag"></label>
         <div class="row"><span class="grow" id="ltFactor">Factor: –</span><button class="btn small primary" id="ltSave" type="button">Noteer voor deze lier</button></div>
+        <div class="stack" id="kfBox" style="border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:12px">
+          <div><b>Factor in de kist</b><div class="sub" id="kfSub">De kist deelt haar stappen per mm door deze factor. 1,00 = zoals berekend. Vraagt firmware 6.4.5.</div></div>
+          <div class="grid2">
+            <label class="f">Nu in de kist<input type="text" id="kfNow" readonly value="–"></label>
+            <label class="f">Nieuwe factor<input type="text" id="kfNew" maxlength="5" placeholder="bv. 1,15" inputmode="decimal" autocomplete="off"></label>
+          </div>
+          <div class="btns"><button class="btn small primary" id="kfSet" type="button">Zet in de kist</button><button class="btn small" id="kfFromMeas" type="button">Reken uit met mijn meting</button><button class="btn small" id="kfRead" type="button">Lees alle 8</button></div>
+          <div class="note">Na een nieuwe factor: meet opnieuw. Met de juiste factor geeft de meting 1,00. Daarna de lijnen opnieuw spannen.</div>
+        </div>
         <div class="row" data-need="dir_set"><div class="grow"><b>Richting omdraaien</b><div class="sub" id="ltDirSub">De kist draait deze lier voortaan andersom.</div></div><label class="switch"><input type="checkbox" id="ltFlip"><i></i></label></div>
         <div class="row" data-need="dir_get"><span class="sub grow">De richtingen worden in de kist bewaard, niet in de app.</span><button class="btn small" id="ltReadDir" type="button">Lees ze uit de kist</button></div>
       </div>

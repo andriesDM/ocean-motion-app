@@ -1,5 +1,13 @@
 # Ocean Motion – de app (versie 0.1, 6 december 2026)
 
+## 9-12-2026 (avond): app 0.4.0 bij firmware 6.4.5
+
+- **Factor per lier** (Afstellen → Lieren → Factor in de kist): lezen, zetten, en "Reken uit met mijn meting"
+  (nieuw = factor die in de kist stond × gemeten factor). Gaat rechtstreeks via Bluetooth (`K?`, `K5=2.15`), niet via de knop.
+  Alleen als de boei gepauzeerd is. Vraagt firmware 6.4.5; oudere firmware antwoordt niet en de app zegt dat.
+- Firmware 6.4.5 start met de metingen van 9-12 als factor: 1,23 1,02 1,12 1,15 2,15 0,60 1,10 0,73.
+- Getest tegen de demo-kist (130 + 8 controles). Nog niet op de echte kist.
+
 ## 9-12-2026 (later): app 0.3.1
 
 - **Lieren → Wat je mat** kan nu ook **toeren van de spoel** tellen. De app zegt hoeveel toeren er horen (100 mm = 3,2 toeren,

@@ -33,7 +33,7 @@
     };
   }
 
-  const screenSubs = [], stateSubs = [];
+  const screenSubs = [], stateSubs = [], factorSubs = [];
   const Link = {
     NUS, RX, TX,
     state: "idle",            /* idle | connecting | connected | error */
@@ -48,7 +48,10 @@
     isSim() { return this.state === "connected" && this.kind === "sim"; }
   };
   let backend = null, session = 0;
-  const asm = Assembler(text => { Link.lastScreen = text; Link.lastScreenAt = Date.now(); Link.frames++; screenSubs.slice().forEach(f => { try { f(text); } catch (e) { console.error(e); } }); });
+  const asm = Assembler(text => {
+    /* firmware 6.4.5: het antwoord op "K?" / "K5=2.15" komt als eigen regel "FACTORS ok 1.23 …", geen scherm */
+    if (/^FACTORS /.test(text)) { factorSubs.slice().forEach(f => { try { f(text); } catch (e) { console.error(e); } }); return; }
+    Link.lastScreen = text; Link.lastScreenAt = Date.now(); Link.frames++; screenSubs.slice().forEach(f => { try { f(text); } catch (e) { console.error(e); } }); });
   function setState(st, extra) { Link.state = st; Object.assign(Link, extra || {}); stateSubs.slice().forEach(f => { try { f(Link); } catch (e) { console.error(e); } }); }
   function dropped(mySession, why) { if (mySession !== session) return; backend = null; asm.reset(); setState("idle", { error: why || "", lastScreen: null }); }
 
@@ -185,6 +188,13 @@
     if (!backend || Link.state !== "connected") throw new Error("Niet verbonden met de kist.");
     if (typeof ch !== "string" || ch.length !== 1 || VALID.indexOf(ch) < 0) throw new Error("Onbekend teken: " + ch);
     await backend.write(ch);
+  };
+  /* firmware 6.4.5: factor per lier. "K?" vraagt alle 8, "K5=2.15" zet lier 5. */
+  Link.onFactors = function (fn) { factorSubs.push(fn); return () => { const i = factorSubs.indexOf(fn); if (i >= 0) factorSubs.splice(i, 1); }; };
+  Link.sendRaw = async function (txt) {
+    if (!backend || Link.state !== "connected") throw new Error("Niet verbonden met de kist.");
+    if (!/^K(\?|[1-8]=\d(\.\d{1,2})?)$/.test(txt)) throw new Error("Onbekende opdracht: " + txt);
+    await backend.write(txt);
   };
   /* signaalsterkte in dBm; alleen in de APK te meten (Web Bluetooth geeft ze niet) */
   Link.rssi = async function () { if (backend && backend.rssi) { try { return await backend.rssi(); } catch (e) { return null; } } return null; };

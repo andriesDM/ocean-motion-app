@@ -163,6 +163,7 @@ def run():
             pg.click('#ltChips .chip:nth-child(6)'); pg.click('#ltStep button[data-mm="5"]'); pg.evaluate('OM.Box.sim.world.dirSign[5] = 1'); pg.click('#ltIn')
             pg.wait_for_function('document.getElementById("ltMoved").textContent.includes("langer")'); ok('lier 6 (verkeerd om in de demo): IN gevraagd, lijn wordt langer', '4,6 mm langer' in pg.inner_text('#ltMoved'), pg.inner_text('#ltMoved'))
             pg.fill('#ltMeas', '4,6'); pg.dispatch_event('#ltMeas', 'input'); pg.click('#ltSeen button[data-v=out]'); pg.fill('#ltNote', 'draait verkeerd om'); pg.click('#ltSave')
+            pg.wait_for_function('document.querySelector("#ltTable tr:nth-child(7)").textContent.includes("0,92")', timeout=6000)
             ok('factor berekend: 4,6 / 5 = 0,92', '0,92' in pg.inner_text('#ltTable tr:nth-child(7)') and 'omdraaien' in pg.inner_text('#ltTable tr:nth-child(7)'))
             pg.click('#ltFlip + i'); pg.wait_for_function('OM.Box.sim.world.dirSign[5] === -1'); ok('richting omdraaien: lier 6 staat omgekeerd in de demo-kist', True)
             pg.click('#ltIn'); pg.wait_for_function('document.getElementById("ltMoved").textContent.includes("korter")'); ok('na omdraaien: IN maakt de lijn korter', True)
@@ -172,7 +173,7 @@ def run():
             ok('blijven winden (demo): de lier loopt, Stop is actief, IN/UIT dicht', pg.is_disabled('#ltIn') and 'blijft opwinden' in pg.inner_text('#ltMoved'))
             pg.click('#ltWindStop'); pg.wait_for_function('!OM.Box.st.winding'); ok('Stop: de lier staat stil en de app zegt hoeveel', 'Gestopt' in pg.inner_text('#ltMoved') and not pg.is_disabled('#ltIn'), pg.inner_text('#ltMoved'))
             pg.click('#ltCopy'); pg.wait_for_timeout(300); clip = pg.evaluate('navigator.clipboard.readText()')
-            ok('kopieer als tekst: tabel op het klembord', 'lieren testen' in clip and '6 | deklijn linksachter | langer | 5 | 4,6 mm | 0,92 | omgedraaid | draait verkeerd om' in clip and 'DEMO' in clip, clip)
+            ok('kopieer als tekst: tabel op het klembord', 'lieren testen' in clip and '6 | deklijn linksachter | langer | 5 | 4,6 mm | 0,92 | 1,00 | omgedraaid | draait verkeerd om' in clip and 'DEMO' in clip, clip)
             shot(pg, '20-lieren-testen-resultaten', full=True)
             pg.evaluate('OM.Box.play()')
 

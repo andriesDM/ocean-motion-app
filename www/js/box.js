@@ -31,7 +31,7 @@
   /* =====================================================================
      SimBox – de volledige Demo-kist
      ===================================================================== */
-  const world = { winch: [], dirSign: [1, 1, 1, 1, 1, 1, 1, 1] };
+  const world = { winch: [], dirSign: [1, 1, 1, 1, 1, 1, 1, 1], kf: [1, 1, 1, 1, 1, 1, 1, 1] };
   [1, 1, 0.5, 1, 1, 0.92, 1, 1].forEach((f, i) => world.winch.push({ factor: f, wired: i === 5 ? -1 : 1, out: 0 }));
   const sim = {
     world,
@@ -43,7 +43,7 @@
       auto: true, sleep: { timer: 0, night: false, from: "23:00", to: "07:00" }, log: { n: 412, from: "20 november" },
       clock: null, rssi: -58, heap: 212, reset: "inschakelen", phones: 1, test: null },
     setSea(label, hs, tp, dir, mode) { Object.assign(this.st, { label, hs, tp, dir, mode, state: "live", age: mode === "live" ? 1 : 0 }); },
-    fwOpts() { const st = this.st; return { winch: world.winch, dirSign: world.dirSign, S: { restZ: st.rest, brightness: st.bright, tightenEveryStart: st.tightStart, heading: st.heading },
+    fwOpts() { const st = this.st; return { winch: world.winch, dirSign: world.dirSign, S: { restZ: st.rest, brightness: st.bright, tightenEveryStart: st.tightStart, heading: st.heading, kf: world.kf },
       external: { sea: () => ({ name: st.label, hs: st.hs, tp: st.tp }) } }; },
     exec(c) { return new Promise(res => setTimeout(() => { const r = this.handle(c); log((r.ok ? "ok   " : "geweigerd  ") + c.cmd + (r.err ? " · " + r.err : "")); emit(); res(r); }, 120)); },
     handle(c) {
@@ -77,14 +77,14 @@
           if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" };
           if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
           if (!Number.isFinite(c.mm) || Math.abs(c.mm) > LIM.jog) return { ok: false, err: "hoogstens 100 mm per keer" };
-          const w = world.winch[c.n], actual = c.mm * world.dirSign[c.n] * w.wired * w.factor; w.out += actual; s.pos[c.n] += c.mm;
+          const w = world.winch[c.n], actual = c.mm * world.dirSign[c.n] * w.wired * w.factor / (world.kf[c.n] || 1); w.out += actual; s.pos[c.n] += c.mm;
           event({ type: "motion", n: c.n, mm: actual, ms: Math.abs(c.mm) / 10 * 1000 });
           return { ok: true, ms: Math.abs(c.mm) / 10 * 1000 }; }
         case "dir_set": if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" }; world.dirSign[c.n] = c.sign < 0 ? -1 : 1; return { ok: true };
         case "dir_get": return { ok: true, dir: world.dirSign.slice() };
         case "wind": { if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" }; if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
           this.windStop(); const w = world.winch[c.n], d = c.dir === "in" ? -1 : 1; s.winding = { n: c.n, dir: c.dir, mm: 0 };
-          this._wind = setInterval(() => { const a = 2.5 * d * world.dirSign[c.n] * w.wired * w.factor; w.out += a; s.pos[c.n] += 2.5 * d; s.winding.mm += 2.5; event({ type: "motion", n: c.n, mm: a, ms: 100 }); if (s.winding.mm >= 2500) this.windStop(); emit(); }, 100);
+          this._wind = setInterval(() => { const a = 2.5 * d * world.dirSign[c.n] * w.wired * w.factor / (world.kf[c.n] || 1); w.out += a; s.pos[c.n] += 2.5 * d; s.winding.mm += 2.5; event({ type: "motion", n: c.n, mm: a, ms: 100 }); if (s.winding.mm >= 2500) this.windStop(); emit(); }, 100);
           return { ok: true }; }
         case "wind_stop": { const m = s.winding ? s.winding.mm * (s.winding.dir === "in" ? -1 : 1) : 0; this.windStop(); return { ok: true, moved: Math.round(m) }; }
         case "winch_done": this.windStop(); if (c.mode === "tighten" || c.mode === "zero") world.winch.forEach(w => { w.out = 0; }); return { ok: true };
@@ -311,6 +311,22 @@
   /* =====================================================================
      De functies die de schermen gebruiken
      ===================================================================== */
+  function factorCmd(txt, label) {
+    return new Promise(res => {
+      if (Link.state !== "connected") { res({ ok: false, err: "Niet verbonden met de kist." }); return; }
+      let done = false; const off = Link.onFactors(t => {
+        if (done) return; done = true; clearTimeout(to); off();
+        const p = t.trim().split(/\s+/), st = p[1], kf = p.slice(2, 10).map(Number);
+        if (kf.length === 8 && kf.every(v => isFinite(v))) Box.impl.st.kf = kf;
+        log((st === "ok" ? "ok   " : "geweigerd  ") + label + " · " + kf.map(v => v.toFixed(2)).join(" ")); emit();
+        if (st === "ok") res({ ok: true, kf });
+        else res({ ok: false, kf, err: st === "busy" ? "De boei speelt. Pauzeer eerst." : "De kist aanvaardt alleen 0,25 tot 4." });
+      });
+      const to = setTimeout(() => { if (done) return; done = true; off(); log("geen antwoord  " + label);
+        res({ ok: false, old: true, err: "De kist antwoordt niet. Dat vraagt firmware 6.4.5 of nieuwer." }); }, 4000);
+      Link.sendRaw(txt).catch(e => { if (done) return; done = true; clearTimeout(to); off(); res({ ok: false, err: e.message }); });
+    });
+  }
   const Box = {
     DATA, NYI, impl: sim, sim, real, logLines: [],
     get st() { return this.impl.st; },
@@ -360,6 +376,9 @@
     wind(n, dir) { return this.exec({ cmd: "wind", n, dir, label: "lier " + (n + 1) + " blijven winden" }); }, windStop() { return this.exec({ cmd: "wind_stop", label: "lier stoppen" }); },
     readDirections() { return this.exec({ cmd: "dir_get", label: "richtingen uit de kist lezen" }); }, winchDone(mode) { return this.exec({ cmd: "winch_done", mode, label: "lieren afsluiten" }); },
     testDisplay() { return this.exec({ cmd: "test_display" }); }, testKnob(on) { return this.exec({ cmd: "test_knob", on }); }, testFan() { return this.exec({ cmd: "test_fan" }); },
+    /* firmware 6.4.5: factor per lier (gemeten ÷ gevraagd), rechtstreeks via Bluetooth, niet via de knop */
+    async factors() { return factorCmd("K?", "factoren lezen"); },
+    async setFactor(n, v) { return factorCmd("K" + (n + 1) + "=" + (Math.round(v * 100) / 100).toFixed(2), "factor lier " + (n + 1) + " = " + v.toFixed(2).replace(".", ",")); },
     /* updates */
     otaDone(ver) { return this.exec({ cmd: "ota_done", ver }); },
     wifiUpdateStart() { return this.exec({ cmd: "wifi_update", label: "update-stand starten" }); },

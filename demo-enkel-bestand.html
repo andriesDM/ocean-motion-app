@@ -326,6 +326,15 @@ textarea.log{width:100%;border:0;color:var(--fg);resize:vertical}
           <div class="seg" id="ltSeen"><button type="button" data-v="in" aria-pressed="false">korter</button><button type="button" data-v="out" aria-pressed="false">langer</button><button type="button" data-v="" aria-pressed="true">niet gekeken</button></div></div>
         <label class="f">Opmerking<input type="text" id="ltNote" maxlength="80" placeholder="bv. schokt, slipt, traag"></label>
         <div class="row"><span class="grow" id="ltFactor">Factor: –</span><button class="btn small primary" id="ltSave" type="button">Noteer voor deze lier</button></div>
+        <div class="stack" id="kfBox" style="border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:12px">
+          <div><b>Factor in de kist</b><div class="sub" id="kfSub">De kist deelt haar stappen per mm door deze factor. 1,00 = zoals berekend. Vraagt firmware 6.4.5.</div></div>
+          <div class="grid2">
+            <label class="f">Nu in de kist<input type="text" id="kfNow" readonly value="–"></label>
+            <label class="f">Nieuwe factor<input type="text" id="kfNew" maxlength="5" placeholder="bv. 1,15" inputmode="decimal" autocomplete="off"></label>
+          </div>
+          <div class="btns"><button class="btn small primary" id="kfSet" type="button">Zet in de kist</button><button class="btn small" id="kfFromMeas" type="button">Reken uit met mijn meting</button><button class="btn small" id="kfRead" type="button">Lees alle 8</button></div>
+          <div class="note">Na een nieuwe factor: meet opnieuw. Met de juiste factor geeft de meting 1,00. Daarna de lijnen opnieuw spannen.</div>
+        </div>
         <div class="row" data-need="dir_set"><div class="grow"><b>Richting omdraaien</b><div class="sub" id="ltDirSub">De kist draait deze lier voortaan andersom.</div></div><label class="switch"><input type="checkbox" id="ltFlip"><i></i></label></div>
         <div class="row" data-need="dir_get"><span class="sub grow">De richtingen worden in de kist bewaard, niet in de app.</span><button class="btn small" id="ltReadDir" type="button">Lees ze uit de kist</button></div>
       </div>
@@ -981,9 +990,9 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     this.onNotify = opts.onNotify || function () {};
     this.speed = opts.speed || 1;                 /* 1 = echte tijd; 4 = vier keer sneller */
     this.scenario = opts.scenario || "normal";    /* normal | first | powerloss */
-    this.version = "6.4.4";
+    this.version = "6.4.5";
     this.S = { buoy: 0, brightness: 70, restZ: 60, heading: 0, dirSign: [1, 1, 1, 1, 1, 1, 1, 1], calibrated: true, gain: 1.0,
-               online: false, replaySpr: 1800, tightenEveryStart: false };
+               online: false, replaySpr: 1800, tightenEveryStart: false, kf: [1, 1, 1, 1, 1, 1, 1, 1] };
     /* lieren: factor = werkelijke weg per gevraagde mm; wired = -1 als de motor verkeerd om draait bij "in" */
     this.winch = [];
     const F = opts.factors || [1, 1, 0.5, 1, 1, 0.92, 1, 1], inv = opts.inverted == null ? 5 : opts.inverted;
@@ -1014,6 +1023,16 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   P.bleConnect = function () { this.connected = true; this.resend = true; };
   P.bleDisconnect = function () { this.connected = false; };
   P.bleWrite = function (str) {
+    str = String(str);
+    if (/^K/i.test(str)) {   /* 6.4.5: factor per lier */
+      const line = st => "FACTORS " + st + " " + this.S.kf.map(v => v.toFixed(2)).join(" ");
+      const m = /^K(\d)=([\d.]+)$/i.exec(str);
+      if (str[1] === "?") this.extra = line("ok");
+      else if (!m || +m[1] < 1 || +m[1] > 8 || !(+m[2] >= 0.25 && +m[2] <= 4)) this.extra = line("bad");
+      else if (this.seaEnabled) this.extra = line("busy");
+      else { this.S.kf[+m[1] - 1] = Math.round(+m[2] * 100) / 100; this.extra = line("ok"); }
+      return;
+    }
     for (const ch of String(str)) switch (ch) {
       case "L": case "l": this.inject(-1, false, false); break;
       case "R": case "r": this.inject(+1, false, false); break;
@@ -1028,6 +1047,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     for (;;) {
       await this.delay(60);
       if (!this.connected) { sent = ""; continue; }
+      if (this.extra) { const x = this.extra; this.extra = null; const b = enc.encode(x + "\n~\n"); for (let i = 0; i < b.length; i += 20) { this.onNotify(b.slice(i, i + 20)); await this.delay(8); } }
       const cur = this.last;
       if (this.resend || cur !== sent) {
         if (this.resend) await this.delay(600);
@@ -1058,7 +1078,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   P.emit = function (ev) { this.eventSubs.forEach(f => { try { f(ev); } catch (e) { console.error(e); } }); };
   /* mm > 0 = lijn uit, mm < 0 = lijn in (zoals motion.jog); sign = richtingsteken waarmee de firmware nu rekent */
   P.moveWinch = function (i, mm, speed, sign) {
-    const w = this.winch[i], actual = mm * (sign == null ? this.S.dirSign[i] : sign) * w.wired * w.factor;
+    const w = this.winch[i], actual = mm * (sign == null ? this.S.dirSign[i] : sign) * w.wired * w.factor / (this.S.kf[i] || 1);
     w.out += actual; const ms = Math.abs(mm) / speed * 1000;
     this.motionSubs.forEach(f => { try { f(i, actual, ms / this.speed); } catch (e) { console.error(e); } });
     return ms;
@@ -1387,7 +1407,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     };
   }
 
-  const screenSubs = [], stateSubs = [];
+  const screenSubs = [], stateSubs = [], factorSubs = [];
   const Link = {
     NUS, RX, TX,
     state: "idle",            /* idle | connecting | connected | error */
@@ -1402,7 +1422,10 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     isSim() { return this.state === "connected" && this.kind === "sim"; }
   };
   let backend = null, session = 0;
-  const asm = Assembler(text => { Link.lastScreen = text; Link.lastScreenAt = Date.now(); Link.frames++; screenSubs.slice().forEach(f => { try { f(text); } catch (e) { console.error(e); } }); });
+  const asm = Assembler(text => {
+    /* firmware 6.4.5: het antwoord op "K?" / "K5=2.15" komt als eigen regel "FACTORS ok 1.23 …", geen scherm */
+    if (/^FACTORS /.test(text)) { factorSubs.slice().forEach(f => { try { f(text); } catch (e) { console.error(e); } }); return; }
+    Link.lastScreen = text; Link.lastScreenAt = Date.now(); Link.frames++; screenSubs.slice().forEach(f => { try { f(text); } catch (e) { console.error(e); } }); });
   function setState(st, extra) { Link.state = st; Object.assign(Link, extra || {}); stateSubs.slice().forEach(f => { try { f(Link); } catch (e) { console.error(e); } }); }
   function dropped(mySession, why) { if (mySession !== session) return; backend = null; asm.reset(); setState("idle", { error: why || "", lastScreen: null }); }
 
@@ -1539,6 +1562,13 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     if (!backend || Link.state !== "connected") throw new Error("Niet verbonden met de kist.");
     if (typeof ch !== "string" || ch.length !== 1 || VALID.indexOf(ch) < 0) throw new Error("Onbekend teken: " + ch);
     await backend.write(ch);
+  };
+  /* firmware 6.4.5: factor per lier. "K?" vraagt alle 8, "K5=2.15" zet lier 5. */
+  Link.onFactors = function (fn) { factorSubs.push(fn); return () => { const i = factorSubs.indexOf(fn); if (i >= 0) factorSubs.splice(i, 1); }; };
+  Link.sendRaw = async function (txt) {
+    if (!backend || Link.state !== "connected") throw new Error("Niet verbonden met de kist.");
+    if (!/^K(\?|[1-8]=\d(\.\d{1,2})?)$/.test(txt)) throw new Error("Onbekende opdracht: " + txt);
+    await backend.write(txt);
   };
   /* signaalsterkte in dBm; alleen in de APK te meten (Web Bluetooth geeft ze niet) */
   Link.rssi = async function () { if (backend && backend.rssi) { try { return await backend.rssi(); } catch (e) { return null; } } return null; };
@@ -1744,7 +1774,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   /* =====================================================================
      SimBox – de volledige Demo-kist
      ===================================================================== */
-  const world = { winch: [], dirSign: [1, 1, 1, 1, 1, 1, 1, 1] };
+  const world = { winch: [], dirSign: [1, 1, 1, 1, 1, 1, 1, 1], kf: [1, 1, 1, 1, 1, 1, 1, 1] };
   [1, 1, 0.5, 1, 1, 0.92, 1, 1].forEach((f, i) => world.winch.push({ factor: f, wired: i === 5 ? -1 : 1, out: 0 }));
   const sim = {
     world,
@@ -1756,7 +1786,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
       auto: true, sleep: { timer: 0, night: false, from: "23:00", to: "07:00" }, log: { n: 412, from: "20 november" },
       clock: null, rssi: -58, heap: 212, reset: "inschakelen", phones: 1, test: null },
     setSea(label, hs, tp, dir, mode) { Object.assign(this.st, { label, hs, tp, dir, mode, state: "live", age: mode === "live" ? 1 : 0 }); },
-    fwOpts() { const st = this.st; return { winch: world.winch, dirSign: world.dirSign, S: { restZ: st.rest, brightness: st.bright, tightenEveryStart: st.tightStart, heading: st.heading },
+    fwOpts() { const st = this.st; return { winch: world.winch, dirSign: world.dirSign, S: { restZ: st.rest, brightness: st.bright, tightenEveryStart: st.tightStart, heading: st.heading, kf: world.kf },
       external: { sea: () => ({ name: st.label, hs: st.hs, tp: st.tp }) } }; },
     exec(c) { return new Promise(res => setTimeout(() => { const r = this.handle(c); log((r.ok ? "ok   " : "geweigerd  ") + c.cmd + (r.err ? " · " + r.err : "")); emit(); res(r); }, 120)); },
     handle(c) {
@@ -1790,14 +1820,14 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
           if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" };
           if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
           if (!Number.isFinite(c.mm) || Math.abs(c.mm) > LIM.jog) return { ok: false, err: "hoogstens 100 mm per keer" };
-          const w = world.winch[c.n], actual = c.mm * world.dirSign[c.n] * w.wired * w.factor; w.out += actual; s.pos[c.n] += c.mm;
+          const w = world.winch[c.n], actual = c.mm * world.dirSign[c.n] * w.wired * w.factor / (world.kf[c.n] || 1); w.out += actual; s.pos[c.n] += c.mm;
           event({ type: "motion", n: c.n, mm: actual, ms: Math.abs(c.mm) / 10 * 1000 });
           return { ok: true, ms: Math.abs(c.mm) / 10 * 1000 }; }
         case "dir_set": if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" }; world.dirSign[c.n] = c.sign < 0 ? -1 : 1; return { ok: true };
         case "dir_get": return { ok: true, dir: world.dirSign.slice() };
         case "wind": { if (s.state !== "paused") return { ok: false, err: "eerst pauzeren" }; if (!(c.n >= 0 && c.n < 8)) return { ok: false, err: "lier 1 tot 8" };
           this.windStop(); const w = world.winch[c.n], d = c.dir === "in" ? -1 : 1; s.winding = { n: c.n, dir: c.dir, mm: 0 };
-          this._wind = setInterval(() => { const a = 2.5 * d * world.dirSign[c.n] * w.wired * w.factor; w.out += a; s.pos[c.n] += 2.5 * d; s.winding.mm += 2.5; event({ type: "motion", n: c.n, mm: a, ms: 100 }); if (s.winding.mm >= 2500) this.windStop(); emit(); }, 100);
+          this._wind = setInterval(() => { const a = 2.5 * d * world.dirSign[c.n] * w.wired * w.factor / (world.kf[c.n] || 1); w.out += a; s.pos[c.n] += 2.5 * d; s.winding.mm += 2.5; event({ type: "motion", n: c.n, mm: a, ms: 100 }); if (s.winding.mm >= 2500) this.windStop(); emit(); }, 100);
           return { ok: true }; }
         case "wind_stop": { const m = s.winding ? s.winding.mm * (s.winding.dir === "in" ? -1 : 1) : 0; this.windStop(); return { ok: true, moved: Math.round(m) }; }
         case "winch_done": this.windStop(); if (c.mode === "tighten" || c.mode === "zero") world.winch.forEach(w => { w.out = 0; }); return { ok: true };
@@ -2024,6 +2054,22 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   /* =====================================================================
      De functies die de schermen gebruiken
      ===================================================================== */
+  function factorCmd(txt, label) {
+    return new Promise(res => {
+      if (Link.state !== "connected") { res({ ok: false, err: "Niet verbonden met de kist." }); return; }
+      let done = false; const off = Link.onFactors(t => {
+        if (done) return; done = true; clearTimeout(to); off();
+        const p = t.trim().split(/\s+/), st = p[1], kf = p.slice(2, 10).map(Number);
+        if (kf.length === 8 && kf.every(v => isFinite(v))) Box.impl.st.kf = kf;
+        log((st === "ok" ? "ok   " : "geweigerd  ") + label + " · " + kf.map(v => v.toFixed(2)).join(" ")); emit();
+        if (st === "ok") res({ ok: true, kf });
+        else res({ ok: false, kf, err: st === "busy" ? "De boei speelt. Pauzeer eerst." : "De kist aanvaardt alleen 0,25 tot 4." });
+      });
+      const to = setTimeout(() => { if (done) return; done = true; off(); log("geen antwoord  " + label);
+        res({ ok: false, old: true, err: "De kist antwoordt niet. Dat vraagt firmware 6.4.5 of nieuwer." }); }, 4000);
+      Link.sendRaw(txt).catch(e => { if (done) return; done = true; clearTimeout(to); off(); res({ ok: false, err: e.message }); });
+    });
+  }
   const Box = {
     DATA, NYI, impl: sim, sim, real, logLines: [],
     get st() { return this.impl.st; },
@@ -2073,6 +2119,9 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     wind(n, dir) { return this.exec({ cmd: "wind", n, dir, label: "lier " + (n + 1) + " blijven winden" }); }, windStop() { return this.exec({ cmd: "wind_stop", label: "lier stoppen" }); },
     readDirections() { return this.exec({ cmd: "dir_get", label: "richtingen uit de kist lezen" }); }, winchDone(mode) { return this.exec({ cmd: "winch_done", mode, label: "lieren afsluiten" }); },
     testDisplay() { return this.exec({ cmd: "test_display" }); }, testKnob(on) { return this.exec({ cmd: "test_knob", on }); }, testFan() { return this.exec({ cmd: "test_fan" }); },
+    /* firmware 6.4.5: factor per lier (gemeten ÷ gevraagd), rechtstreeks via Bluetooth, niet via de knop */
+    async factors() { return factorCmd("K?", "factoren lezen"); },
+    async setFactor(n, v) { return factorCmd("K" + (n + 1) + "=" + (Math.round(v * 100) / 100).toFixed(2), "factor lier " + (n + 1) + " = " + v.toFixed(2).replace(".", ",")); },
     /* updates */
     otaDone(ver) { return this.exec({ cmd: "ota_done", ver }); },
     wifiUpdateStart() { return this.exec({ cmd: "wifi_update", label: "update-stand starten" }); },
@@ -3043,6 +3092,7 @@ buoyList();
   function showFactor() { const e = num($("ltExp").value), m = num($("ltMeas").value), f = e && m != null ? (unit === "rev" ? m / expRev(e) : m / e) : null;
     $("ltRevHint").hidden = unit !== "rev"; if (e) $("ltRevHint").textContent = "Bij " + c1(e) + " mm hoort de spoel " + c1(expRev(e)) + " toeren te draaien. Zet een streepje op de rand van de spoel en tel.";
     $("ltFactor").textContent = "Factor: " + (f == null ? "–" : c2(f) + (isBad(f, unit) ? " (wijkt af)" : unit === "mm" && f > 1.05 ? " (normaal door de draadlagen)" : " (goed)")); }
+  function kfDraw() { const kf = Box.st.kf; $("kfNow").value = kf ? c2(kf[sel]) : "–"; }
   function state() {
     const s = Box.st, R = Box.isReal();
     const winding = !!s.winding, busy = !!s.busy;
@@ -3052,6 +3102,7 @@ buoyList();
     $("ltWindStop").disabled = !winding; $("ltFlip").disabled = winding || busy; $("ltReadDir").disabled = winding || busy;
     $("ltDoneZero").disabled = $("ltDoneTight").disabled = busy;
     if (winding) $("ltMoved").textContent = "Lier " + (s.winding.n + 1) + " blijft " + (s.winding.dir === "in" ? "opwinden" : "vieren") + ". Tik op Stop.";
+    kfDraw(); $("kfSet").disabled = $("kfFromMeas").disabled = $("kfRead").disabled = winding || busy;
     const sign = s.dirSign ? s.dirSign[sel] : null; $("ltFlip").checked = sign === -1;
     $("ltDirSub").textContent = sign == null ? "Nog niet gelezen. De app leest de richting uit de kist zodra je deze lier beweegt, of tik op “Lees ze uit de kist”." : sign === -1 ? "Deze lier staat omgedraaid, zo bewaard in de kist." : "Deze lier staat op de gewone richting, zo bewaard in de kist.";
     document.querySelectorAll("#ltChips .chip").forEach((c, k) => c.classList.toggle("has", res[k].meas != null || !!res[k].seen));
@@ -3086,9 +3137,9 @@ buoyList();
       tr.onclick = () => pick(i); T.append(tr); });
   }
   function asText() {
-    const s = Box.st, L = ["Ocean Motion – lieren testen (" + stamp() + (Box.isReal() ? ", echte kist" : ", DEMO-kist: geen echte metingen") + ")", "lier | waar | bij IN werd ze | gevraagd mm | gemeten | factor | richting in de kist | opmerking"];
+    const s = Box.st, L = ["Ocean Motion – lieren testen (" + stamp() + (Box.isReal() ? ", echte kist" : ", DEMO-kist: geen echte metingen") + ")", "lier | waar | bij IN werd ze | gevraagd mm | gemeten | factor | factor in de kist | richting in de kist | opmerking"];
     res.forEach((r, i) => { const f = factor(r), sg = s.dirSign ? s.dirSign[i] : null;
-      L.push([i + 1, NL[i], r.seen === "in" ? "korter" : r.seen === "out" ? "langer" : "-", r.exp ? c1(r.exp) : "-", r.meas != null ? c1(r.meas) + (r.unit === "rev" ? " toeren" : " mm") : "-", f == null ? "-" : c2(f), sg == null ? "onbekend" : sg === -1 ? "omgedraaid" : "gewoon", (r.note || "-") + (r.src ? " (" + r.src + ")" : "")].join(" | ")); });
+      L.push([i + 1, NL[i], r.seen === "in" ? "korter" : r.seen === "out" ? "langer" : "-", r.exp ? c1(r.exp) : "-", r.meas != null ? c1(r.meas) + (r.unit === "rev" ? " toeren" : " mm") : "-", f == null ? "-" : c2(f), s.kf ? c2(s.kf[i]) : "onbekend", sg == null ? "onbekend" : sg === -1 ? "omgedraaid" : "gewoon", (r.note || "-") + (r.src ? " (" + r.src + ")" : "")].join(" | ")); });
     L.push("Factor = gemeten / gevraagd (bij toeren: getelde toeren / (gevraagde mm / 31,4)). 1,00 = goed.");
     return L.join("\n");
   }
@@ -3111,14 +3162,29 @@ buoyList();
     $("ltDoneZero").onclick = () => done("zero"); $("ltDoneTight").onclick = () => done("tighten");
     $("ltPause").onclick = async () => { const r = await Box.pause(); if (!r.ok) toast("Pauzeren lukt niet: " + r.err, true); else toast("De boei wacht. Je kan nu één lier bewegen."); };
     $("ltExp").oninput = $("ltMeas").oninput = showFactor;
-    $("ltSave").onclick = () => { const e = num($("ltExp").value), m = num($("ltMeas").value);
+    $("ltSave").onclick = async () => { const e = num($("ltExp").value), m = num($("ltMeas").value);
       if (m == null && !seen && !$("ltNote").value.trim()) { toast("Vul eerst in wat je mat of zag.", true); return; }
-      note(sel, { exp: m == null ? res[sel].exp : e, meas: m, unit, seen, note: $("ltNote").value.trim(), src: "" });
+      /* welke factor stond in de kist tijdens deze meting? (oudere firmware: geen factor = 1,00) */
+      if (Link.state === "connected" && !Box.st.kf) { const r = await Box.factors(); if (!r.ok && !r.old) { toast(r.err, true); } }
+      const kfAt = Box.st.kf ? Box.st.kf[sel] : 1;
+      note(sel, { kfAt, exp: m == null ? res[sel].exp : e, meas: m, unit, seen, note: $("ltNote").value.trim(), src: "" });
       W.log("Lier " + (sel + 1) + " " + NL[sel] + ": genoteerd" + (m != null ? ", " + c1(m) + (unit === "rev" ? " toeren geteld" : " mm gemeten") + " bij " + c1(e) + " mm (factor " + c2(factor(res[sel])) + ")" : "") + (seen ? ", bij IN werd ze " + (seen === "in" ? "korter" : "langer") : ""));
       toast("Genoteerd voor lier " + (sel + 1)); };
     $("ltFlip").onchange = async e => { const want = e.target.checked ? -1 : 1, r = await Box.setDirection(sel, want);
       if (!r.ok) { e.target.checked = !e.target.checked; toast(r.nyi ? "Dat kan je kist nog niet. Gebruik “Richtingen leren”." : "Niet bewaard: " + r.err, true); state(); return; }
       W.log("Lier " + (sel + 1) + " " + NL[sel] + ": richting " + (want === -1 ? "omgedraaid" : "terug gewoon") + (Box.isReal() ? ", bewaard in de kist en nagelezen" : " gezet")); toast((want === -1 ? "Lier " + (sel + 1) + " draait voortaan andersom" : "Lier " + (sel + 1) + " draait weer gewoon") + (Box.isReal() ? ". Bewaard in de kist." : "")); state(); };
+    $("kfRead").onclick = async () => { const r = await Box.factors(); if (!r.ok) { toast(r.err, true); return; }
+      W.log("Factoren in de kist: " + r.kf.map((v, i) => (i + 1) + " = " + c2(v)).join(", ")); toast("Factoren gelezen"); state(); table(); };
+    const setK = async v => {
+      if (!(v >= 0.25 && v <= 4)) { toast("Een factor ligt tussen 0,25 en 4.", true); return; }
+      const r = await Box.setFactor(sel, v); if (!r.ok) { toast("Niet gezet: " + r.err, true); state(); return; }
+      W.log("Lier " + (sel + 1) + " " + NL[sel] + ": factor in de kist " + c2(r.kf[sel]) + " (bewaard)"); toast("Lier " + (sel + 1) + ": factor " + c2(r.kf[sel]) + " staat in de kist. Meet nu opnieuw."); $("kfNew").value = ""; state(); table(); };
+    $("kfSet").onclick = () => setK(num($("kfNew").value));
+    $("kfFromMeas").onclick = async () => {
+      const f = factor(res[sel]); if (f == null) { toast("Noteer eerst een meting voor deze lier.", true); return; }
+      /* de meting is gedaan met de factor die toen in de kist stond: nieuw = die factor × gemeten factor */
+      const at = res[sel].kfAt != null ? res[sel].kfAt : 1, v = Math.round(at * f * 100) / 100; $("kfNew").value = c2(v);
+      toast("Je meting gaf " + c2(f) + " terwijl in de kist " + c2(at) + " stond. Nieuwe factor: " + c2(v) + ". Tik op “Zet in de kist”."); };
     $("ltCopy").onclick = () => OM.copyText(asText(), $("ltText"));
     $("ltClear").onclick = () => { res = res.map(() => ({ seen: "", exp: null, meas: null, unit: "mm", note: "", when: "", src: "" })); save(); pick(sel); toast("Resultaten gewist"); };
     pick(0);
@@ -3192,7 +3258,7 @@ buoyList();
   "use strict";
   const $ = id => document.getElementById(id), Link = OM.Link;
   const q = new URLSearchParams(location.search);
-  const APP_VERSION = "0.3.2";
+  const APP_VERSION = "0.4.0";
   let wanted = null;   /* de demo-instellingen die het laatst gekozen zijn */
 
   function draw() {

@@ -18,9 +18,9 @@
     this.onNotify = opts.onNotify || function () {};
     this.speed = opts.speed || 1;                 /* 1 = echte tijd; 4 = vier keer sneller */
     this.scenario = opts.scenario || "normal";    /* normal | first | powerloss */
-    this.version = "6.4.4";
+    this.version = "6.4.5";
     this.S = { buoy: 0, brightness: 70, restZ: 60, heading: 0, dirSign: [1, 1, 1, 1, 1, 1, 1, 1], calibrated: true, gain: 1.0,
-               online: false, replaySpr: 1800, tightenEveryStart: false };
+               online: false, replaySpr: 1800, tightenEveryStart: false, kf: [1, 1, 1, 1, 1, 1, 1, 1] };
     /* lieren: factor = werkelijke weg per gevraagde mm; wired = -1 als de motor verkeerd om draait bij "in" */
     this.winch = [];
     const F = opts.factors || [1, 1, 0.5, 1, 1, 0.92, 1, 1], inv = opts.inverted == null ? 5 : opts.inverted;
@@ -51,6 +51,16 @@
   P.bleConnect = function () { this.connected = true; this.resend = true; };
   P.bleDisconnect = function () { this.connected = false; };
   P.bleWrite = function (str) {
+    str = String(str);
+    if (/^K/i.test(str)) {   /* 6.4.5: factor per lier */
+      const line = st => "FACTORS " + st + " " + this.S.kf.map(v => v.toFixed(2)).join(" ");
+      const m = /^K(\d)=([\d.]+)$/i.exec(str);
+      if (str[1] === "?") this.extra = line("ok");
+      else if (!m || +m[1] < 1 || +m[1] > 8 || !(+m[2] >= 0.25 && +m[2] <= 4)) this.extra = line("bad");
+      else if (this.seaEnabled) this.extra = line("busy");
+      else { this.S.kf[+m[1] - 1] = Math.round(+m[2] * 100) / 100; this.extra = line("ok"); }
+      return;
+    }
     for (const ch of String(str)) switch (ch) {
       case "L": case "l": this.inject(-1, false, false); break;
       case "R": case "r": this.inject(+1, false, false); break;
@@ -65,6 +75,7 @@
     for (;;) {
       await this.delay(60);
       if (!this.connected) { sent = ""; continue; }
+      if (this.extra) { const x = this.extra; this.extra = null; const b = enc.encode(x + "\n~\n"); for (let i = 0; i < b.length; i += 20) { this.onNotify(b.slice(i, i + 20)); await this.delay(8); } }
       const cur = this.last;
       if (this.resend || cur !== sent) {
         if (this.resend) await this.delay(600);
@@ -95,7 +106,7 @@
   P.emit = function (ev) { this.eventSubs.forEach(f => { try { f(ev); } catch (e) { console.error(e); } }); };
   /* mm > 0 = lijn uit, mm < 0 = lijn in (zoals motion.jog); sign = richtingsteken waarmee de firmware nu rekent */
   P.moveWinch = function (i, mm, speed, sign) {
-    const w = this.winch[i], actual = mm * (sign == null ? this.S.dirSign[i] : sign) * w.wired * w.factor;
+    const w = this.winch[i], actual = mm * (sign == null ? this.S.dirSign[i] : sign) * w.wired * w.factor / (this.S.kf[i] || 1);
     w.out += actual; const ms = Math.abs(mm) / speed * 1000;
     this.motionSubs.forEach(f => { try { f(i, actual, ms / this.speed); } catch (e) { console.error(e); } });
     return ms;
