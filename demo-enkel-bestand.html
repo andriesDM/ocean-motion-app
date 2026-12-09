@@ -1453,8 +1453,19 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
         let last = null; try { last = JSON.parse(localStorage.getItem("om-last-device") || "null"); } catch (e) { /* geen */ }
         let dev = null;
         if (last && last.id && !(opts && (opts.fresh || opts.wide))) {
-          try { await Ble.connect(last.id, () => dropped(mySession, "De verbinding met de kist is weggevallen."), { timeout: 8000 }); dev = { deviceId: last.id, name: last.name }; }
+          try { await Ble.connect(last.id, () => dropped(mySession, "De verbinding met de kist is weggevallen."), { timeout: 6000 }); dev = { deviceId: last.id, name: last.name }; }
           catch (e) { dev = null; }
+        }
+        /* Eerst zelf 4 s zoeken. Precies één kist gevonden: meteen verbinden, zonder het venster van Android
+           (daar moest je op de regel tikken, anders "Geen kist gekozen"). Meer dan één, of zoeken lukt niet: wel het venster. */
+        if (!dev && !(opts && opts.wide)) {
+          let found = null;
+          try { found = await scanForBoxes(Ble, 4000); } catch (e) { found = null; }
+          if (found && found.length === 0) throw new Error("NOBOX");
+          if (found && found.length === 1) {
+            await Ble.connect(found[0].deviceId, () => dropped(mySession, "De verbinding met de kist is weggevallen."), { timeout: 15000 });
+            dev = found[0];
+          }
         }
         if (!dev) {
           dev = await Ble.requestDevice(opts && opts.wide ? { services: [NUS] } : { namePrefix: NAME_PREFIX, optionalServices: [NUS] });
@@ -1470,7 +1481,22 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
     };
   }
 
+  /* zoekt ms milliseconden naar toestellen waarvan de naam met "Ocean Motion" begint; geeft de lijst (elk toestel één keer) */
+  async function scanForBoxes(Ble, ms) {
+    const seen = new Map();
+    await Ble.requestLEScan({ namePrefix: NAME_PREFIX }, r => {
+      const d = r && r.device; if (!d || !d.deviceId) return;
+      const name = d.name || r.localName || "";
+      if (name.indexOf(NAME_PREFIX) !== 0) return;
+      seen.set(d.deviceId, { deviceId: d.deviceId, name });
+    });
+    await new Promise(res => setTimeout(res, ms));
+    try { await Ble.stopLEScan(); } catch (e) { /* al gestopt */ }
+    return Array.from(seen.values());
+  }
+
   function explain(e) {
+    if (e && e.message === "NOBOX") return "Geen kist gevonden. Staat de schakelaar aan en ben je binnen 10 meter? Probeer opnieuw, of tik op “Niet gevonden? Zoek breder”.";
     const n = e && e.name, m = (e && e.message) || String(e);
     if (n === "NotFoundError" || /cancel/i.test(m)) return "Geen kist gekozen. Staat de schakelaar aan en ben je binnen 10 meter?";
     if (n === "SecurityError") return "Deze pagina mag hier geen Bluetooth gebruiken. Open de app zelf (APK) of de pagina rechtstreeks in Chrome.";
@@ -1515,6 +1541,7 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
   Link.rssi = async function () { if (backend && backend.rssi) { try { return await backend.rssi(); } catch (e) { return null; } } return null; };
   Link.sim = function () { return backend && backend.fw ? backend.fw : null; };
   Link._Assembler = Assembler;   /* voor de tests */
+  Link._scanForBoxes = scanForBoxes;
 
   OM.Link = Link;
 })(window.OM = window.OM || {});
@@ -3145,6 +3172,7 @@ buoyList();
   "use strict";
   const $ = id => document.getElementById(id), Link = OM.Link;
   const q = new URLSearchParams(location.search);
+  const APP_VERSION = "0.3.0";
   let wanted = null;   /* de demo-instellingen die het laatst gekozen zijn */
 
   function draw() {
@@ -3155,7 +3183,8 @@ buoyList();
     const e = $("csErr"); e.hidden = !Link.error; e.textContent = Link.error || "";
     $("csFind").disabled = !bt || Link.state === "connecting"; $("csWide").hidden = !bt; $("csDrop").hidden = !real;
     $("csFind").textContent = real ? "Zoek een andere kist" : "Zoek mijn kist via Bluetooth";
-    $("csHow").textContent = Link.isNative() ? "Deze app gebruikt de Bluetooth van je telefoon. Android vraagt één keer toestemming voor “Apparaten in de buurt”." : Link.hasWebBluetooth() ? "Deze pagina gebruikt Web Bluetooth (Chrome). Je kiest de kist in het venster dat Chrome toont." : "Hier is geen Bluetooth beschikbaar (deze browser of dit voorbeeldvenster kan het niet). Je kan alleen de demo-kist gebruiken. Voor je echte kist: installeer de app (APK) of open de pagina in Chrome op Android.";
+    $("csHow").textContent = Link.isNative() ? "Deze app gebruikt de Bluetooth van je telefoon. Android vraagt één keer toestemming voor “Apparaten in de buurt”. De app zoekt 4 seconden: vindt ze precies één kist, dan verbindt ze meteen. Vindt ze er meer, dan toont Android een lijst: tik dan op de naam van je kist." : Link.hasWebBluetooth() ? "Deze pagina gebruikt Web Bluetooth (Chrome). Je kiest de kist in het venster dat Chrome toont." : "Hier is geen Bluetooth beschikbaar (deze browser of dit voorbeeldvenster kan het niet). Je kan alleen de demo-kist gebruiken. Voor je echte kist: installeer de app (APK) of open de pagina in Chrome op Android.";
+    $("csHow").textContent += " App " + APP_VERSION + ".";
   }
   function demo() { const o = wanted || { scenario: "normal", speed: +(q.get("simspeed") || 1) }; return Link.connect("sim", o); }
   async function find(wide) {
@@ -3175,6 +3204,18 @@ buoyList();
 
   /* Zonder echte kist draait de app op de demo-kist. Valt de echte verbinding weg, dan ook. */
   Link.onState(l => { draw(); if (l.state === "idle") { if (l.error) toast(l.error, true); setTimeout(() => { if (Link.state === "idle") demo(); }, 50); } });
+
+  /* Scherm wakker houden zolang de app met de echte kist verbonden is (anders valt de tablet in slaap midden in het afstellen).
+     Android geeft het slot terug als de app naar de achtergrond gaat; daarom opnieuw vragen als ze terugkomt. */
+  let wake = null;
+  async function keepAwake() {
+    const want = Link.isReal() && document.visibilityState === "visible";
+    try {
+      if (want && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+      if (!want && wake) { const w = wake; wake = null; await w.release(); }
+    } catch (e) { wake = null; /* niet toegestaan of niet beschikbaar: dan gewoon niet */ }
+  }
+  Link.onState(keepAwake); document.addEventListener("visibilitychange", keepAwake);
 
   OM.Conn = { open, demo };
   show(location.hash.slice(1));

@@ -102,8 +102,19 @@
         let last = null; try { last = JSON.parse(localStorage.getItem("om-last-device") || "null"); } catch (e) { /* geen */ }
         let dev = null;
         if (last && last.id && !(opts && (opts.fresh || opts.wide))) {
-          try { await Ble.connect(last.id, () => dropped(mySession, "De verbinding met de kist is weggevallen."), { timeout: 8000 }); dev = { deviceId: last.id, name: last.name }; }
+          try { await Ble.connect(last.id, () => dropped(mySession, "De verbinding met de kist is weggevallen."), { timeout: 6000 }); dev = { deviceId: last.id, name: last.name }; }
           catch (e) { dev = null; }
+        }
+        /* Eerst zelf 4 s zoeken. Precies één kist gevonden: meteen verbinden, zonder het venster van Android
+           (daar moest je op de regel tikken, anders "Geen kist gekozen"). Meer dan één, of zoeken lukt niet: wel het venster. */
+        if (!dev && !(opts && opts.wide)) {
+          let found = null;
+          try { found = await scanForBoxes(Ble, 4000); } catch (e) { found = null; }
+          if (found && found.length === 0) throw new Error("NOBOX");
+          if (found && found.length === 1) {
+            await Ble.connect(found[0].deviceId, () => dropped(mySession, "De verbinding met de kist is weggevallen."), { timeout: 15000 });
+            dev = found[0];
+          }
         }
         if (!dev) {
           dev = await Ble.requestDevice(opts && opts.wide ? { services: [NUS] } : { namePrefix: NAME_PREFIX, optionalServices: [NUS] });
@@ -119,7 +130,22 @@
     };
   }
 
+  /* zoekt ms milliseconden naar toestellen waarvan de naam met "Ocean Motion" begint; geeft de lijst (elk toestel één keer) */
+  async function scanForBoxes(Ble, ms) {
+    const seen = new Map();
+    await Ble.requestLEScan({ namePrefix: NAME_PREFIX }, r => {
+      const d = r && r.device; if (!d || !d.deviceId) return;
+      const name = d.name || r.localName || "";
+      if (name.indexOf(NAME_PREFIX) !== 0) return;
+      seen.set(d.deviceId, { deviceId: d.deviceId, name });
+    });
+    await new Promise(res => setTimeout(res, ms));
+    try { await Ble.stopLEScan(); } catch (e) { /* al gestopt */ }
+    return Array.from(seen.values());
+  }
+
   function explain(e) {
+    if (e && e.message === "NOBOX") return "Geen kist gevonden. Staat de schakelaar aan en ben je binnen 10 meter? Probeer opnieuw, of tik op “Niet gevonden? Zoek breder”.";
     const n = e && e.name, m = (e && e.message) || String(e);
     if (n === "NotFoundError" || /cancel/i.test(m)) return "Geen kist gekozen. Staat de schakelaar aan en ben je binnen 10 meter?";
     if (n === "SecurityError") return "Deze pagina mag hier geen Bluetooth gebruiken. Open de app zelf (APK) of de pagina rechtstreeks in Chrome.";
@@ -164,6 +190,7 @@
   Link.rssi = async function () { if (backend && backend.rssi) { try { return await backend.rssi(); } catch (e) { return null; } } return null; };
   Link.sim = function () { return backend && backend.fw ? backend.fw : null; };
   Link._Assembler = Assembler;   /* voor de tests */
+  Link._scanForBoxes = scanForBoxes;
 
   OM.Link = Link;
 })(window.OM = window.OM || {});

@@ -1,5 +1,14 @@
 # Ocean Motion – de app (versie 0.1, 6 december 2026)
 
+## Stand 9-12-2026: app 0.3.0 bij firmware 6.4.4
+
+- **Zelf verbinden:** de app zoekt 4 seconden. Vindt ze precies één kist, dan verbindt ze meteen (geen Android-venster meer
+  waar je op de regel moest tikken). Vindt ze er meer, dan komt het venster wel. Vindt ze niets: duidelijke melding.
+- **Vaste sleutel:** elke nieuwe APK installeert over de vorige heen. Eén laatste keer: 0.2.0 verwijderen, dan 0.3.0 installeren.
+- **Scherm blijft aan** zolang de app met de echte kist verbonden is.
+- Het versienummer staat onderaan in het verbindingsvenster.
+- Getest: 130 controles tegen de Demo-kist, plus een proef van het zoeken met 1, 2 en 0 kisten (nagebootst). Nog niet op de echte kist.
+
 ## Stand 8-12-2026: app 0.2.0 bij firmware 6.4.4
 
 - **Op de echte kist gezien (7-12 en 8-12):** verbinden via Bluetooth vanaf de tablet, het scherm meelezen, het menu bedienen,
@@ -12,8 +21,8 @@
   - Afsluiten van de lieren: "dit is nul" (boei op het blokje, alle 8 strak) of alle 8 opnieuw spannen.
   - Na de richtingstest vraagt de kist of ze mag spannen; het is geen verplichting meer.
 - **Vraagt firmware 6.4.4.** Met oudere firmware melden Lieren en Pauze dat het menu of de pauze niet gevonden werd.
-- **Nog open:** vaste ondertekening van de APK (nu moet je de oude app eerst verwijderen), het scherm wakker houden tijdens
-  Afstellen, echte golfgegevens, en de rechtstreekse opdrachten van protocol v2 (factor per lier, instellingen, slapen).
+- **Nog open (0.2.0):** vaste ondertekening van de APK, het scherm wakker houden tijdens
+  Afstellen (beide opgelost in 0.3.0), echte golfgegevens, en de rechtstreekse opdrachten van protocol v2 (factor per lier, instellingen, slapen).
 
 Dag Andries. Dit is de eerste werkende versie van je app. Lees eerst dit stukje, het is belangrijk.
 

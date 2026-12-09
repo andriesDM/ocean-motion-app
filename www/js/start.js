@@ -3,6 +3,7 @@
   "use strict";
   const $ = id => document.getElementById(id), Link = OM.Link;
   const q = new URLSearchParams(location.search);
+  const APP_VERSION = "0.3.0";
   let wanted = null;   /* de demo-instellingen die het laatst gekozen zijn */
 
   function draw() {
@@ -13,7 +14,8 @@
     const e = $("csErr"); e.hidden = !Link.error; e.textContent = Link.error || "";
     $("csFind").disabled = !bt || Link.state === "connecting"; $("csWide").hidden = !bt; $("csDrop").hidden = !real;
     $("csFind").textContent = real ? "Zoek een andere kist" : "Zoek mijn kist via Bluetooth";
-    $("csHow").textContent = Link.isNative() ? "Deze app gebruikt de Bluetooth van je telefoon. Android vraagt één keer toestemming voor “Apparaten in de buurt”." : Link.hasWebBluetooth() ? "Deze pagina gebruikt Web Bluetooth (Chrome). Je kiest de kist in het venster dat Chrome toont." : "Hier is geen Bluetooth beschikbaar (deze browser of dit voorbeeldvenster kan het niet). Je kan alleen de demo-kist gebruiken. Voor je echte kist: installeer de app (APK) of open de pagina in Chrome op Android.";
+    $("csHow").textContent = Link.isNative() ? "Deze app gebruikt de Bluetooth van je telefoon. Android vraagt één keer toestemming voor “Apparaten in de buurt”. De app zoekt 4 seconden: vindt ze precies één kist, dan verbindt ze meteen. Vindt ze er meer, dan toont Android een lijst: tik dan op de naam van je kist." : Link.hasWebBluetooth() ? "Deze pagina gebruikt Web Bluetooth (Chrome). Je kiest de kist in het venster dat Chrome toont." : "Hier is geen Bluetooth beschikbaar (deze browser of dit voorbeeldvenster kan het niet). Je kan alleen de demo-kist gebruiken. Voor je echte kist: installeer de app (APK) of open de pagina in Chrome op Android.";
+    $("csHow").textContent += " App " + APP_VERSION + ".";
   }
   function demo() { const o = wanted || { scenario: "normal", speed: +(q.get("simspeed") || 1) }; return Link.connect("sim", o); }
   async function find(wide) {
@@ -33,6 +35,18 @@
 
   /* Zonder echte kist draait de app op de demo-kist. Valt de echte verbinding weg, dan ook. */
   Link.onState(l => { draw(); if (l.state === "idle") { if (l.error) toast(l.error, true); setTimeout(() => { if (Link.state === "idle") demo(); }, 50); } });
+
+  /* Scherm wakker houden zolang de app met de echte kist verbonden is (anders valt de tablet in slaap midden in het afstellen).
+     Android geeft het slot terug als de app naar de achtergrond gaat; daarom opnieuw vragen als ze terugkomt. */
+  let wake = null;
+  async function keepAwake() {
+    const want = Link.isReal() && document.visibilityState === "visible";
+    try {
+      if (want && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+      if (!want && wake) { const w = wake; wake = null; await w.release(); }
+    } catch (e) { wake = null; /* niet toegestaan of niet beschikbaar: dan gewoon niet */ }
+  }
+  Link.onState(keepAwake); document.addEventListener("visibilitychange", keepAwake);
 
   OM.Conn = { open, demo };
   show(location.hash.slice(1));
