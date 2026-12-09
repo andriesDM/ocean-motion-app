@@ -1973,7 +1973,12 @@ jsVectorMap.addMap("world",{insets:[{width:900,top:0,left:0,height:440.706310744
             case "directions": await K.gotoMain("Motor directions"); return {};
             case "slack": await K.gotoMain("Slack lines"); return {};
             case "box_buoys": await inMenu("Choose buoy", async () => { const s = await K.waitFor(x => x.kind === "menu" && x.title === "Buoy", 5000, "De boeienlijst ging niet open"); st.boxBuoys = s.items.slice(); st.boxBuoySel = s.sel; await K.send("H"); }); await backToSea(); return { items: st.boxBuoys };
-            case "box_buoy": await K.gotoMain("Choose buoy"); await K.menuChoose(c.name, "Buoy"); await backToSea(); return {};
+            case "box_buoy": { await K.gotoMain("Choose buoy"); await K.menuChoose(c.name, "Buoy"); await backToSea();
+              /* De firmware bewaart de keuze, maar haalt de metingen pas als ze online is (wifi). Offline speelt ze verder wat ze speelde.
+                 Daarom nalezen op het speelscherm in plaats van "speelt nu" te beloven. */
+              const s = await K.refresh(); st.boxBuoyChosen = c.name;
+              if (s.kind === "playing" && s.buoy && s.buoy !== c.name) return { chosenOnly: true, playing: s.buoy };
+              return {}; }
             case "box_presets": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay"); { const s = await K.waitFor(x => x.kind === "menu" && x.title === "Presets", 5000, "De lijst met vaste zeeën ging niet open"); st.boxPresets = s.items.slice(); await K.send("H"); } await backToSea(); return { items: st.boxPresets };
             case "box_preset": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay"); await K.menuChoose(c.name, "Presets"); await backToSea(); return {};
             case "box_last": await K.gotoMain("Replay"); await K.menuChoose("Last stored sea", "Replay"); await backToSea(); return {};
@@ -2412,7 +2417,7 @@ let realKey="";
 function realLists(s){const key=JSON.stringify([s.boxBuoys,s.boxPresets,s.label]);if(key===realKey)return;realKey=key;
   const bl=$("rbList");bl.textContent="";
   if(!s.boxBuoys)bl.append(emptyRow("Nog niet gelezen."));
-  else s.boxBuoys.forEach(n=>{const on=s.label===n;bl.append(rowEl(n,on?"speelt nu":"",[[on?"Speelt nu":"Kies",()=>ask(Box.boxPlayBuoy(n),"Je kist speelt nu "+n),on?"":"primary"]]))});
+  else s.boxBuoys.forEach(n=>{const on=s.label===n;bl.append(rowEl(n,on?"speelt nu":"",[[on?"Speelt nu":"Kies",async()=>{const r=await ask(Box.boxPlayBuoy(n),null);if(!r.ok)return;if(r.chosenOnly)toast(n+" is gekozen en bewaard, maar de kist speelt nog "+r.playing+". Ze haalt golfgegevens alleen zelf via wifi; zonder wifi blijft ze de laatst bewaarde zee spelen.",true);else toast("Je kist speelt nu "+n)},on?"":"primary"]]))});
   const pl=$("rpList");pl.textContent="";
   if(!s.boxPresets)pl.append(emptyRow("Nog niet gelezen."));
   else s.boxPresets.forEach(n=>pl.append(rowEl(n,"vaste zee in de kist",[["Speel",()=>ask(Box.boxPlayPreset(n),"Je kist speelt nu "+n),"primary"]])))}
@@ -3187,7 +3192,7 @@ buoyList();
   "use strict";
   const $ = id => document.getElementById(id), Link = OM.Link;
   const q = new URLSearchParams(location.search);
-  const APP_VERSION = "0.3.1";
+  const APP_VERSION = "0.3.2";
   let wanted = null;   /* de demo-instellingen die het laatst gekozen zijn */
 
   function draw() {

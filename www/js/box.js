@@ -260,7 +260,12 @@
             case "directions": await K.gotoMain("Motor directions"); return {};
             case "slack": await K.gotoMain("Slack lines"); return {};
             case "box_buoys": await inMenu("Choose buoy", async () => { const s = await K.waitFor(x => x.kind === "menu" && x.title === "Buoy", 5000, "De boeienlijst ging niet open"); st.boxBuoys = s.items.slice(); st.boxBuoySel = s.sel; await K.send("H"); }); await backToSea(); return { items: st.boxBuoys };
-            case "box_buoy": await K.gotoMain("Choose buoy"); await K.menuChoose(c.name, "Buoy"); await backToSea(); return {};
+            case "box_buoy": { await K.gotoMain("Choose buoy"); await K.menuChoose(c.name, "Buoy"); await backToSea();
+              /* De firmware bewaart de keuze, maar haalt de metingen pas als ze online is (wifi). Offline speelt ze verder wat ze speelde.
+                 Daarom nalezen op het speelscherm in plaats van "speelt nu" te beloven. */
+              const s = await K.refresh(); st.boxBuoyChosen = c.name;
+              if (s.kind === "playing" && s.buoy && s.buoy !== c.name) return { chosenOnly: true, playing: s.buoy };
+              return {}; }
             case "box_presets": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay"); { const s = await K.waitFor(x => x.kind === "menu" && x.title === "Presets", 5000, "De lijst met vaste zeeën ging niet open"); st.boxPresets = s.items.slice(); await K.send("H"); } await backToSea(); return { items: st.boxPresets };
             case "box_preset": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay"); await K.menuChoose(c.name, "Presets"); await backToSea(); return {};
             case "box_last": await K.gotoMain("Replay"); await K.menuChoose("Last stored sea", "Replay"); await backToSea(); return {};

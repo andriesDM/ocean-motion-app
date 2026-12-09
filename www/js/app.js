@@ -317,7 +317,7 @@ let realKey="";
 function realLists(s){const key=JSON.stringify([s.boxBuoys,s.boxPresets,s.label]);if(key===realKey)return;realKey=key;
   const bl=$("rbList");bl.textContent="";
   if(!s.boxBuoys)bl.append(emptyRow("Nog niet gelezen."));
-  else s.boxBuoys.forEach(n=>{const on=s.label===n;bl.append(rowEl(n,on?"speelt nu":"",[[on?"Speelt nu":"Kies",()=>ask(Box.boxPlayBuoy(n),"Je kist speelt nu "+n),on?"":"primary"]]))});
+  else s.boxBuoys.forEach(n=>{const on=s.label===n;bl.append(rowEl(n,on?"speelt nu":"",[[on?"Speelt nu":"Kies",async()=>{const r=await ask(Box.boxPlayBuoy(n),null);if(!r.ok)return;if(r.chosenOnly)toast(n+" is gekozen en bewaard, maar de kist speelt nog "+r.playing+". Ze haalt golfgegevens alleen zelf via wifi; zonder wifi blijft ze de laatst bewaarde zee spelen.",true);else toast("Je kist speelt nu "+n)},on?"":"primary"]]))});
   const pl=$("rpList");pl.textContent="";
   if(!s.boxPresets)pl.append(emptyRow("Nog niet gelezen."));
   else s.boxPresets.forEach(n=>pl.append(rowEl(n,"vaste zee in de kist",[["Speel",()=>ask(Box.boxPlayPreset(n),"Je kist speelt nu "+n),"primary"]])))}
