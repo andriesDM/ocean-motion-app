@@ -16,6 +16,21 @@
     BUOYS: [["Westhinder","Open-Meteo",1.4,5.8,240],["Wandelaar","Open-Meteo",1.1,5.2,250],["Westhinder (Meetnet)","Meetnet",1.5,5.9,238],["Wandelaar (Meetnet)","Meetnet",1.2,5.3,247],["Europlatform","Rijkswaterstaat",1.8,6.4,260],["Schiermonnikoog Noord","Open-Meteo",2.1,7.0,300],["K13","Open-Meteo",2.0,6.8,285],["Ouessant, Bretagne","Open-Meteo",3.2,11.5,275],["Golf van Biskaje","Open-Meteo",2.6,10.2,290],["M2 Ierse Zee","Ierse boeien",1.3,5.0,200],["M3 Keltische Zee","Ierse boeien",3.4,10.8,250],["M4 Donegal","Ierse boeien",4.1,12.0,270],["M5 Wexford","Ierse boeien",2.2,7.4,210],["M6 Atlantische Oceaan","Ierse boeien",4.8,13.1,265],["Monterey Bay","Amerikaans boeiennet",2.4,12.9,305],["Cape Hatteras","Amerikaans boeiennet",1.9,8.0,120],["Long Island","Amerikaans boeiennet",1.2,6.5,150],["Hawaï","Amerikaans boeiennet",2.7,11.0,330],["Golf van Alaska","Amerikaans boeiennet",3.9,10.5,220],["Lofoten","Open-Meteo",2.8,9.0,240],["Faeröer","Open-Meteo",3.6,10.0,255]],
     /* Sferen (beslist 29-11): geen meting. [naam, Hs van, tot, Tp van, tot, uitleg] */
     MOODS: [["Smooth",.4,.8,9,13,"lange, trage deining"],["Chill",.8,1.3,7,10,"rustig wiegen"],["Mellow",1.2,1.8,6,8,"gelijkmatig en zacht"],["Wild",2.2,3.5,5,7,"kort, steil en druk"],["Heavy",3.5,5.5,11,15,"hoog en traag"]],
+    /* Standaardgolven in de kist (Replay > Presets), van rustig naar zwaar. [naam in de firmware, naam in de app, uitleg] */
+    WAVES: [
+      ["Calm North Sea", "Rustig weer", "0,4 m · 4 s · kleine rimpels"],
+      ["Light breeze", "Lichte bries", "0,7 m · 4,5 s · zacht wiegen"],
+      ["Fresh breeze Westh.", "Frisse bries", "1,3 m · 5,5 s · levendige Noordzee"],
+      ["Choppy sea", "Korte, woelige zee", "1,5 m · 5 s · snel en onrustig"],
+      ["Long ground swell", "Lange lage deining", "1,8 m · 18 s · heel traag"],
+      ["Long swell", "Lange deining", "2 m · 13 s · rustig op en neer"],
+      ["Hawaii north swell", "Hawaï, noorddeining", "2,4 m · 15 s · lang en gelijkmatig"],
+      ["Atlantic swell", "Atlantische deining", "3 m · 14 s · met wat windgolven"],
+      ["Big slow swell", "Hoge, trage golf", "4 m · 16 s · groot en langzaam"],
+      ["Short storm", "Korte storm", "3 m · 7 s · steil en druk"],
+      ["North Sea storm", "Noordzeestorm", "4,5 m · 8,5 s · ruw"],
+      ["Heavy storm", "Zware storm", "5 m · 11,5 s · hoog en wild"],
+      ["Biscay winter storm", "Winterstorm Biskaje", "7,5 m · 12 s · het zwaarste weer"]],
     PRESETS: [["Kalm",0.3,4.0,220],["Deining",1.6,11.0,280],["Storm",4.5,9.5,300]],
     /* harde grenzen (ontwerp v1.2 en v1.5); de firmware moet ze zelf ook bewaken */
     LIM: { run:[50,200], hold:[30,100], spd:[5,60], tilt:[0,20], heave:[0,40], sway:[0,10], yaw:[0,3], pz:[300,380], pin:[0,20], scale:[5,40], rest:[45,75], bright:[5,100], heading:[0,345], gain:[0.3,1.5], jog:100 },
@@ -267,7 +282,10 @@
               if (s.kind === "playing" && s.buoy && s.buoy !== c.name) return { chosenOnly: true, playing: s.buoy };
               return {}; }
             case "box_presets": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay"); { const s = await K.waitFor(x => x.kind === "menu" && x.title === "Presets", 5000, "De lijst met vaste zeeën ging niet open"); st.boxPresets = s.items.slice(); await K.send("H"); } await backToSea(); return { items: st.boxPresets };
-            case "box_preset": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay"); await K.menuChoose(c.name, "Presets"); await backToSea(); return {};
+            case "box_preset": await K.gotoMain("Replay"); await K.menuChoose("Presets", "Replay");
+              { const m = await K.waitFor(x => x.kind === "menu" && x.title === "Presets", 5000, "De lijst met standaardgolven ging niet open");
+                if (m.items.indexOf(c.name) < 0) { await K.send("H"); await backToSea(); throw new Error("Deze golf staat nog niet in je kist. Daarvoor is firmware 6.4.6 nodig."); } }
+              await K.menuChoose(c.name, "Presets"); await backToSea(); return {};
             case "box_last": await K.gotoMain("Replay"); await K.menuChoose("Last stored sea", "Replay"); await backToSea(); return {};
             case "box_history": await K.gotoMain("Replay"); await K.menuChoose("History (time-lapse)", "Replay"); await backToSea(); return {};
             case "box_recs": case "box_rec_play": {

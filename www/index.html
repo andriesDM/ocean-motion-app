@@ -295,17 +295,18 @@
     <h2>Waar komt de zee vandaan?</h2>
     <p class="lead">Kies hoe de metingen bij je boei komen, en welke zee ze speelt.</p>
     <div id="realBron" hidden>
+      <h3>Standaardgolven</h3>
+      <div class="card stack">
+        <div class="sub">Vaste golven die in je kist zelf zitten. Je hebt er geen wifi voor nodig.</div>
+        <div class="list" id="rpList"></div>
+        <div class="btns"><button class="btn" id="rpRead" type="button">Kijk welke in je kist staan</button><button class="btn" id="rpLast" type="button">Speel de laatst bewaarde zee</button></div>
+        <div class="note">Kies je hier een golf, dan gaat de wifi van de kist uit. Terug naar echte metingen: Bedienen, lang drukken, <b>Online / Offline</b>. Vanaf firmware 6.4.6 onthoudt de kist je keuze na uit- en aanzetten.</div>
+      </div>
       <h3>Boeien in je kist</h3>
       <div class="card stack">
         <div class="sub">De kist heeft haar eigen lijst. De app leest ze uit het menu van de kist en kiest voor jou.</div>
         <div class="btns"><button class="btn primary" id="rbRead" type="button">Lees de lijst uit de kist</button></div>
         <div class="list" id="rbList"></div>
-      </div>
-      <h3>Vaste zeeën in je kist</h3>
-      <div class="card stack">
-        <div class="btns"><button class="btn" id="rpRead" type="button">Lees de vaste zeeën</button><button class="btn" id="rpLast" type="button">Speel de laatst bewaarde zee</button></div>
-        <div class="list" id="rpList"></div>
-        <div class="note">Afspelen uit het geheugen zet de wifi van de kist uit (zo werkt de firmware).</div>
       </div>
       <h3>Wat de app later zelf doorstuurt</h3>
     </div>

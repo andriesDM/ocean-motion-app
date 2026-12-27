@@ -1,5 +1,11 @@
 # Ocean Motion – de app (versie 0.1, 6 december 2026)
 
+## 27-12-2026: app 0.5.0 bij firmware 6.4.6
+
+- **Standaardgolven** (Bron, bovenaan): 13 vaste golven uit het menu Replay > Presets van de kist, met Nederlandse naam en uitleg.
+  Zeven ervan zitten al in 6.4.5; de zes andere vragen 6.4.6. Ontbreekt een golf in de kist, dan zegt de app dat.
+- De strook bovenaan noemt geen firmwaregetal meer: dat leek op de versie van de kist.
+
 ## 9-12-2026 (avond): app 0.4.0 bij firmware 6.4.5
 
 - **Factor per lier** (Afstellen → Lieren → Factor in de kist): lezen, zetten, en "Reken uit met mijn meting"

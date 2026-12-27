@@ -65,7 +65,7 @@ function render(s){
   $("connDot").className="dot "+(L.state==="connecting"?"d-wait":R?"d-on":"d-demo");
   $("connTxt").textContent=L.state==="connecting"?"Zoeken…":R?(L.deviceName||"Kist verbonden"):"Demo-kist";
   $("modeStrip").className="strip "+(R?"s-real":"s-demo");
-  $("modeStrip").textContent=R?"Verbonden met je echte kist"+(s.fw?" (firmware "+s.fw+")":"")+". De app werkt via de knop op afstand. Lieren en play/pauze vragen firmware 6.4.4. Niet getest op de echte kist: lieren en play/pauze.":"Demo-kist: alles hier is een voorbeeld. Er gaat niets naar je echte kist.";
+  $("modeStrip").textContent=R?"Verbonden met je echte kist"+(s.fw?" (firmware "+s.fw+")":"")+". De app werkt via de knop op afstand.":"Demo-kist: alles hier is een voorbeeld. Er gaat niets naar je echte kist.";
   $("demoNote").textContent=R?"Wat grijs is met “nog niet in de kist”, vraagt nieuwe firmware (protocol v2). De rest gaat via de knop op afstand: de app draait zelf door het menu van de kist.":"Je kijkt naar de demo-kist. Alle waarden zijn voorbeelden, geen metingen. Je kan alles uitproberen. Verbind bovenaan met je echte kist.";
   /* Zee */
   $("buoyName").textContent=s.label||(R?"Je kist":"–");
@@ -318,11 +318,13 @@ function realLists(s){const key=JSON.stringify([s.boxBuoys,s.boxPresets,s.label]
   const bl=$("rbList");bl.textContent="";
   if(!s.boxBuoys)bl.append(emptyRow("Nog niet gelezen."));
   else s.boxBuoys.forEach(n=>{const on=s.label===n;bl.append(rowEl(n,on?"speelt nu":"",[[on?"Speelt nu":"Kies",async()=>{const r=await ask(Box.boxPlayBuoy(n),null);if(!r.ok)return;if(r.chosenOnly)toast(n+" is gekozen en bewaard, maar de kist speelt nog "+r.playing+". Ze haalt golfgegevens alleen zelf via wifi; zonder wifi blijft ze de laatst bewaarde zee spelen.",true);else toast("Je kist speelt nu "+n)},on?"":"primary"]]))});
-  const pl=$("rpList");pl.textContent="";
-  if(!s.boxPresets)pl.append(emptyRow("Nog niet gelezen."));
-  else s.boxPresets.forEach(n=>pl.append(rowEl(n,"vaste zee in de kist",[["Speel",()=>ask(Box.boxPlayPreset(n),"Je kist speelt nu "+n),"primary"]])))}
+  const pl=$("rpList"),W=Box.DATA.WAVES,have=s.boxPresets;pl.textContent="";
+  /* eerst de bekende golven, van rustig naar zwaar; daarna wat de kist nog extra heeft */
+  const names=W.map(w=>w[0]).filter(n=>!have||have.includes(n)).concat((have||[]).filter(n=>!W.some(w=>w[0]===n)));
+  names.forEach(n=>{const w=W.find(x=>x[0]===n),nm=w?w[1]:n,on=s.label===n;
+    pl.append(rowEl(nm,(on?"speelt nu · ":"")+(w?w[2]:"vaste zee in de kist"),[[on?"Speelt nu":"Speel",()=>ask(Box.boxPlayPreset(n),"Je kist speelt nu: "+nm),on?"":"primary"]]))})}
 $("rbRead").onclick=()=>ask(Box.boxBuoys()).then(r=>{if(r.ok)toast(r.items.length+" boeien gelezen uit je kist")});
-$("rpRead").onclick=()=>ask(Box.boxPresets()).then(r=>{if(r.ok)toast(r.items.length+" vaste zeeën gelezen")});
+$("rpRead").onclick=()=>ask(Box.boxPresets()).then(r=>{if(r.ok)toast(r.items.length+" standaardgolven in je kist")});
 $("rpLast").onclick=()=>ask(Box.boxPlayLast(),"Je kist speelt de laatst bewaarde zee");
 $("rmRead").onclick=()=>ask(Box.boxRecordings()).then(r=>{if(r.ok)toast(r.items.length?r.items.length+" opnames gelezen":"Er staan geen opnames in je kist")});
 $("rmHist").onclick=()=>ask(Box.boxPlayHistory(),"Je kist speelt haar logboek versneld");

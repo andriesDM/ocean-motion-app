@@ -9,7 +9,9 @@
   const LINE_NAME = OM.Screen.LINE_NAME, MAIN_MENU = OM.Screen.MAIN_MENU;
   const BUOYS = ["Westhinder", "Wandelaar", "Europlatform", "K13", "M6 Atlantic", "Monterey Bay"];           /* demo */
   const BUOY_SEA = [[1.4, 5.8], [1.1, 5.2], [1.8, 6.4], [2.0, 6.8], [4.8, 13.1], [2.4, 12.9]];                 /* demo */
-  const PRESETS = [["Calm", 0.3, 4.0], ["Swell", 1.6, 11.0], ["Storm", 4.5, 9.5]];                             /* demo */
+  const PRESETS = [["Calm North Sea", 0.4, 4], ["Fresh breeze Westh.", 1.3, 5.5], ["North Sea storm", 4.5, 8.5], ["Atlantic swell", 3.0, 14], ["Biscay winter storm", 7.5, 12],
+    ["Hawaii north swell", 2.4, 15], ["Long ground swell", 1.8, 18],                                            /* 6.4.5; hoogste van windzee en deining */
+    ["Light breeze", 0.7, 4.5], ["Long swell", 2.0, 13], ["Big slow swell", 4.0, 16], ["Choppy sea", 1.5, 5], ["Short storm", 3.0, 7], ["Heavy storm", 5.0, 11.5]];   /* 6.4.6 */
   const TENSION_MM = 250, TENSION_SPEED = 10;
   const fmt = (v, d) => Number(v).toFixed(d);
 
